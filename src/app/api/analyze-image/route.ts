@@ -15,6 +15,29 @@ Format: {"mood":"kort försiktig tolkning","pain_stress_score":0,"grimace_breakd
 function fail(error: string, status: number) {
   return Response.json({ error }, { status });
 }
+// Keep an unusable image separate from a scored result.
+const textField = { type: "string" };
+const responseSchema = {
+  type: "object",
+  properties: {
+    unusable: { type: "boolean" },
+    mood: textField,
+    pain_stress_score: { type: "integer", minimum: 0, maximum: 10 },
+    grimace_breakdown: {
+      type: "object",
+      properties: {
+        ears: textField,
+        eyes: textField,
+        whiskers: textField,
+        head_position: textField,
+      },
+      required: ["ears", "eyes", "whiskers", "head_position"],
+    },
+    explanation: textField,
+    tip: textField,
+  },
+  required: ["unusable"],
+};
 export async function POST(request: Request) {
   if (Number(request.headers.get("content-length")) > 2300000)
     return fail("Bilden är för stor.", 413);
@@ -39,7 +62,15 @@ export async function POST(request: Request) {
         cache: "no-store",
         signal: AbortSignal.timeout(45000),
         body: JSON.stringify({
-          system_instruction: { parts: [{ text: system }] },
+          system_instruction: {
+            parts: [
+              {
+                text:
+                  system +
+                  " För en bedömbar bild ska unusable vara false och alla övriga fält finnas med. För en obrukbar bild anger du enbart unusable som true.",
+              },
+            ],
+          },
           contents: [
             {
               role: "user",
@@ -49,17 +80,30 @@ export async function POST(request: Request) {
               ],
             },
           ],
-          generationConfig: { responseMimeType: "application/json" },
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema,
+          },
         }),
       },
     );
     if (response.status === 429)
       return fail("Analysgränsen är nådd. Försök igen senare.", 429);
-    const payload = await response.json();
+    if (response.status === 404)
+      return fail(
+        "Gemini-modellen är inte tillgänglig. Kontrollera modellnamn och åtkomst.",
+        502,
+      );
+    if (response.status >= 500)
+      return fail(
+        "Gemini är tillfälligt otillgängligt. Försök igen senare.",
+        503,
+      );
+    const payload = await response.json().catch(() => null);
     if (
       response.status === 401 ||
       response.status === 403 ||
-      payload.error?.details?.some(
+      payload?.error?.details?.some(
         (detail: { reason?: string }) => detail.reason === "API_KEY_INVALID",
       )
     )
@@ -67,27 +111,57 @@ export async function POST(request: Request) {
         "Kontrollera serverns Gemini-nyckel och dess behörigheter.",
         502,
       );
-    if (!response.ok) throw Error();
+    if (!response.ok)
+      return fail(
+        "Gemini avvisade anropet (HTTP " +
+          response.status +
+          "). Kontrollera API-inställningarna i Google AI Studio.",
+        502,
+      );
+    const candidate = payload?.candidates?.[0];
+    if (
+      payload?.promptFeedback?.blockReason ||
+      candidate?.finishReason === "SAFETY"
+    )
+      return fail(
+        "Gemini blockerade analysen. Prova en annan bild och anteckning.",
+        422,
+      );
+    if (!candidate?.content?.parts?.length)
+      return fail(
+        "Gemini gav inget analyssvar. Försök igen med en annan bild.",
+        502,
+      );
     const parts: { text?: string; thought?: boolean }[] =
-      payload.candidates[0].content.parts;
+      candidate.content.parts;
     const result = JSON.parse(
       parts
         .filter((part) => !part.thought)
         .map((part) => part.text)
         .join(""),
     );
-    if (result.unusable)
+    if (result?.unusable === true)
       return fail(
         "Ta en ny bild framifrån där den vakna kattens ansikte och skuldror syns tydligt.",
         422,
       );
-    const data = analysis.parse(result);
+    const parsedResult = analysis.safeParse(result);
+    if (!parsedResult.success)
+      return fail(
+        "Geminis bedömning saknade giltiga uppgifter. Försök igen.",
+        502,
+      );
+    const data = parsedResult.data;
     if (data.pain_stress_score >= 7 && !/veterinär/i.test(data.tip))
       data.tip += " Kontakta veterinär snarast.";
     return Response.json(data);
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError")
+      return fail("Gemini svarade inte i tid. Försök igen.", 504);
+    if (error instanceof SyntaxError)
+      return fail("Gemini gav ett oläsligt svar. Försök igen.", 502);
     return fail(
-      "Bildanalysen kunde inte slutföras. Försök igen om en stund.",
+      "Anslutningen till Gemini misslyckades. Försök igen om en stund.",
       502,
     );
   }

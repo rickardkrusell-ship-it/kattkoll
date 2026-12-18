@@ -1,0 +1,97 @@
+@import "tailwindcss";
+body {
+  background: #faf8f5;
+  color: #1b4332;
+  font-family: "DM Sans Variable", sans-serif;
+  overflow-wrap: anywhere;
+}
+h1,
+h2 {
+  font:
+    bold 2.05rem/1.2 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  margin-bottom: 6px;
+}
+h2 {
+  font-size: 1.55rem;
+}
+h3 {
+  font-weight: 700;
+  font-size: 18px;
+}
+p,
+small {
+  color: #56665d;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: white;
+  border: 1px solid #dedfd8;
+  border-radius: 32px;
+  padding: 10px 13px;
+  font-size: 14px;
+  font-weight: 600;
+}
+button[aria-pressed="true"],
+.primary {
+  background: #1b4332;
+  color: white;
+}
+.primary {
+  width: 100%;
+  padding: 16px;
+  font-size: 16px;
+  border-radius: 17px;
+}
+button:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+textarea,
+input:not([type="file"]) {
+  display: block;
+  width: 100%;
+  background: white;
+  border: 1px solid #dedfd8;
+  border-radius: 16px;
+  padding: 13px;
+  font-weight: 400;
+  margin-top: 8px;
+}
+article,
+details {
+  margin-top: 20px;
+  padding: 20px;
+  background: white;
+  border-radius: 22px;
+  box-shadow: 0 3px 20px #24372d09;
+}
+nav {
+  padding: 9px 0 calc(9px + env(safe-area-inset-bottom));
+}
+nav button {
+  flex-direction: column;
+  border: none;
+  font-size: 12px;
+  color: #65756e;
+  gap: 4px;
+  padding: 6px 0;
+}
+nav button[aria-current] {
+  background: #e6eee5;
+  color: #1b4332;
+  border-radius: 17px;
+  font-weight: bold;
+}
+[role="alert"] {
+  color: #92381c;
+  padding: 12px;
+}

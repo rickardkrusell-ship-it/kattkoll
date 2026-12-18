@@ -21,43 +21,60 @@ export async function POST(request: Request) {
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return fail("Kontrollera uppgifterna och välj en giltig JPEG-bild.", 400);
-  const key = process.env.OPENAI_API_KEY;
-  if (!key)
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey)
     return fail(
-      "Bildanalysen är inte aktiverad. OPENAI_API_KEY saknas på servern.",
+      "Bildanalysen är inte aktiverad. GEMINI_API_KEY saknas på servern.",
       503,
     );
   const { image, ...details } = parsed.data;
+  const [header, base64] = image.split(",");
+  const mimeType = header.slice("data:".length, -";base64".length);
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + key,
-        "Content-Type": "application/json",
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: system }] },
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: JSON.stringify(details) },
+                { inline_data: { mime_type: mimeType, data: base64 } },
+              ],
+            },
+          ],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
       },
-      signal: AbortSignal.timeout(45000),
-      body: JSON.stringify({
-        model: "gpt-4o",
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: system },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: JSON.stringify(details) },
-              { type: "image_url", image_url: { url: image } },
-            ],
-          },
-        ],
-      }),
-    });
+    );
     if (response.status === 429)
       return fail("Analysgränsen är nådd. Försök igen senare.", 429);
-    if (response.status === 401)
-      return fail("Serverns API-nyckel fungerar inte.", 502);
+    const payload = await response.json();
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      payload.error?.details?.some(
+        (detail: { reason?: string }) => detail.reason === "API_KEY_INVALID",
+      )
+    )
+      return fail(
+        "Kontrollera serverns Gemini-nyckel och dess behörigheter.",
+        502,
+      );
     if (!response.ok) throw Error();
+    const parts: { text?: string; thought?: boolean }[] =
+      payload.candidates[0].content.parts;
     const result = JSON.parse(
-      (await response.json()).choices[0].message.content,
+      parts
+        .filter((part) => !part.thought)
+        .map((part) => part.text)
+        .join(""),
     );
     if (result.unusable)
       return fail(

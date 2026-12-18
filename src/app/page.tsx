@@ -217,7 +217,7 @@ export default function Home() {
           och skuldrorna.
         </p>
         <p>
-          Vid analys skickas bilden, profilen och dina uppgifter till OpenAI.
+          Vid analys skickas bilden, profilen och dina uppgifter till Google Gemini.
           Profil och resultat sparas i den här webbläsaren. Bilder sparas inte i
           loggboken.
         </p>
@@ -313,7 +313,7 @@ export default function Home() {
           </fieldset>
           {error && <p role="alert">{error}</p>}
           <p className="text-center text-xs my-4">
-            Bild och uppgifter skickas till OpenAI. AI kan ha fel.
+            Bild och uppgifter skickas till Google Gemini. AI kan ha fel.
             <br />
             Kontakta veterinär vid oro oavsett poäng.
           </p>

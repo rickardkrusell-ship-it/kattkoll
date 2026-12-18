@@ -54,13 +54,16 @@ export async function POST(request: Request) {
   const [header, base64] = image.split(",");
   const mimeType = header.slice("data:".length, -";base64".length);
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta";
+    const options = {
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      cache: "no-store",
+      signal: AbortSignal.timeout(45000),
+    } satisfies RequestInit;
+    const generate = (model: string) =>
+      fetch(`${endpoint}/models/${model}:generateContent`, {
+        ...options,
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        signal: AbortSignal.timeout(45000),
         body: JSON.stringify({
           system_instruction: {
             parts: [
@@ -85,8 +88,37 @@ export async function POST(request: Request) {
             responseSchema,
           },
         }),
-      },
-    );
+      });
+    let response = await generate("gemini-2.5-flash");
+    if (response.status === 404) {
+      // Only retry a missing model, never a quota or authorization failure.
+      const listing = await fetch(`${endpoint}/models?pageSize=1000`, options);
+      if (listing.ok) {
+        const {
+          models = [],
+        }: {
+          models?: { name: string; supportedGenerationMethods?: string[] }[];
+        } = await listing.json();
+        const replacement = [
+          "gemini-3.5-flash-lite",
+          "gemini-3.1-flash-lite",
+        ].find((id) =>
+          models.some(
+            (model) =>
+              model.name === "models/" + id &&
+              model.supportedGenerationMethods?.includes("generateContent"),
+          ),
+        );
+        if (!replacement)
+          return fail(
+            "Google listar ingen kompatibel reservmodell för den här API-nyckeln. Kontrollera projektets modellåtkomst i Google AI Studio.",
+            502,
+          );
+        response = await generate(replacement);
+      } else {
+        response = listing;
+      }
+    }
     if (response.status === 429)
       return fail("Analysgränsen är nådd. Försök igen senare.", 429);
     if (response.status === 404)

@@ -11,6 +11,7 @@ import {
   type Book,
 } from "../books";
 import { PawPrint, UserRound, Plus, ChevronRight } from "lucide-react";
+import AccountForm from "./account-form";
 import Workspace from "./workspace";
 import type { User } from "@supabase/supabase-js";
 
@@ -143,29 +144,14 @@ function Dashboard({ user }: { user: User | null }) {
       lock(false);
     }
   }
-  async function auth(email?: string) {
-    if (!db) return;
-    try {
-      const redirectTo = location.origin;
-      if (email) {
-        const { error } = await db.auth.signInWithOtp({
-          email,
-          options: { emailRedirectTo: redirectTo },
-        });
-        if (error) throw error;
-        setLogin(
-          "Öppna länken i din e-post i samma webbläsare för att logga in.",
-        );
-      } else {
-        const { error } = await db.auth.signInWithOAuth({
-          provider: "google",
-          options: { redirectTo },
-        });
-        if (error) throw error;
-      }
-    } catch {
-      setLogin("Det gick inte att starta inloggningen. Försök igen senare.");
-    }
+  const [initial, setInitial] = useState<"login" | "signup">("signup");
+  const [open, setOpen] = useState(false);
+  function showAccount(mode: "login" | "signup") {
+    setLogin("");
+    setInitial(mode);
+    setOpen(true);
+    account.current?.showModal();
+    if (!user) void googleEnabled().then(setGoogle);
   }
   async function migrate() {
     try {
@@ -196,27 +182,53 @@ function Dashboard({ user }: { user: User | null }) {
   }
   return (
     <main className="max-w-xl mx-auto px-5 pt-5 pb-36">
-      <header className="flex items-center justify-between mb-6">
+      <header className="flex items-center justify-between flex-wrap gap-2 mb-6">
         <div className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <PawPrint fill="currentColor" />
           KattKoll
         </div>
-        <button
-          disabled={analyzing || editing}
-          onClick={() => {
-            account.current?.showModal();
-            if (!user) void googleEnabled().then(setGoogle);
-          }}
-        >
-          <UserRound size={17} />
-          {user ? "Mitt konto" : "Gäst · Logga in"}
-        </button>
+        {user ? (
+          <button
+            disabled={analyzing || editing}
+            onClick={() => showAccount("login")}
+          >
+            <UserRound size={17} />
+            Mitt konto
+          </button>
+        ) : (
+          <div className="flex items-center gap-1">
+            <button
+              className="!bg-transparent !border-0 !px-2"
+              disabled={analyzing || editing}
+              onClick={() => showAccount("login")}
+            >
+              Logga in
+            </button>
+            <button
+              aria-pressed="true"
+              disabled={analyzing || editing}
+              onClick={() => showAccount("signup")}
+            >
+              Skapa konto
+            </button>
+          </div>
+        )}
       </header>
-      <dialog ref={account}>
-        <h2>{user ? "Mitt konto" : "Välkommen"}</h2>
+      <dialog
+        ref={account}
+        onClose={() => setOpen(false)}
+        aria-labelledby="account-title"
+      >
+        <h2 id="account-title">{user ? "Mitt konto" : "Välkommen"}</h2>
         {user ? (
           <>
             <p>{user.email}</p>
+            {open && (
+              <details>
+                <summary>Byt lösenord</summary>
+                <AccountForm initial="change" />
+              </details>
+            )}
             <p>
               Dina katter synkas när sidan är aktiv. Gästprofiler stannar på
               enheten tills du väljer att kopiera dem.
@@ -240,30 +252,7 @@ function Dashboard({ user }: { user: User | null }) {
               dina katter på flera enheter och dela med familjen.
             </p>
             {db ? (
-              <>
-                {google && (
-                  <button onClick={() => auth()}>Fortsätt med Google</button>
-                )}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    auth(String(new FormData(e.currentTarget).get("email")));
-                  }}
-                >
-                  <label>
-                    E-post
-                    <input
-                      required
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                    />
-                  </label>
-                  <button className="primary mt-3">
-                    Skicka inloggningslänk
-                  </button>
-                </form>
-              </>
+              open && <AccountForm initial={initial} google={google} />
             ) : (
               <p>
                 Konton är ännu inte aktiverade här. Du kan använda alla lokala

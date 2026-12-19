@@ -361,6 +361,7 @@ function Dashboard({ user }: { user: User | null }) {
               tab={
                 tab === 0 && selectedRow.owner_id !== (user?.id ?? "") ? 2 : tab
               }
+              clearWarning={() => warn("")}
               setTab={go}
               readOnly={selectedRow.owner_id !== (user?.id ?? "")}
               saving={saving}

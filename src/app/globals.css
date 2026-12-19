@@ -95,3 +95,74 @@ nav button[aria-current] {
   color: #92381c;
   padding: 12px;
 }
+dialog {
+  margin: auto;
+  width: min(92vw, 400px);
+  background: #faf8f5;
+  color: inherit;
+  padding: 24px;
+  border-radius: 26px;
+}
+dialog > * + * {
+  margin-top: 16px;
+}
+dialog::backdrop {
+  background: #102e2470;
+}
+.cats {
+  display: flex;
+  gap: 8px;
+  overflow: auto;
+  padding: 12px 0 22px;
+}
+.cats button {
+  border-radius: 18px;
+  text-align: left;
+  flex: 0 0 auto;
+  max-width: 215px;
+  padding: 10px;
+}
+.cats img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #eef1e6;
+}
+.cats small {
+  display: block;
+  color: inherit;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.cats b {
+  display: block;
+  max-width: 105px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+select {
+  padding: 12px;
+  background: white;
+  border-radius: 14px;
+  border: 1px solid #dedfd8;
+  width: 100%;
+}
+button:disabled {
+  cursor: default;
+}
+article article {
+  box-shadow: none;
+  padding: 0;
+}
+input,
+select,
+textarea,
+audio {
+  max-width: 100%;
+  min-width: 0;
+}
+nav {
+  z-index: 5;
+}

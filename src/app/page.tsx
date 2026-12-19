@@ -1,397 +1,380 @@
 "use client";
-import { useEffect, useState } from "react";
-import {
-  Cat,
-  ScanFace,
-  AudioLines,
-  BookOpen,
-  Camera,
-  Sparkles,
-  LoaderCircle,
-  DoorOpen,
-  Sofa,
-  Moon,
-  Soup,
-  PawPrint,
-  Box,
-  Volleyball,
-  CircleHelp,
-} from "lucide-react";
-import { contexts, profile, entry, analysis, type Entry } from "../model";
-const tabs = ["Analysera", "Dialekt", "Loggbok", "Min Katt"];
-const icons = [ScanFace, AudioLines, BookOpen, Cat];
-const situations = [Soup, DoorOpen, Sofa, Box, Volleyball, Moon];
-const fields = {
-  name: "Namn",
-  age: "Ålder",
-  breed: "Ras",
-  quirks: "Egenheter",
-};
-const labels = {
-  ears: "Öron",
-  eyes: "Ögon",
-  whiskers: "Morrhår",
-  head_position: "Huvudposition",
-};
-async function compress(file: File) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(
-      1,
-      1024 / Math.max(img.naturalWidth, img.naturalHeight),
-    );
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.8);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+import { useEffect, useState, useRef } from "react";
+import { db, guests, row, storage, fresh, type Row, type Book } from "../books";
+import { PawPrint, UserRound, Plus, ChevronRight } from "lucide-react";
+import Workspace from "./workspace";
+import type { User } from "@supabase/supabase-js";
+
 export default function Home() {
-  const [tab, setTab] = useState(0),
-    [cat, setCat] = useState({ name: "", age: "", breed: "", quirks: "" });
-  const [logs, setLogs] = useState<Entry[]>([]),
-    [current, setCurrent] = useState<number>();
-  const [image, setImage] = useState(""),
-    [context, setContext] = useState(""),
-    [note, setNote] = useState("");
-  const [busy, setBusy] = useState(""),
-    [error, setError] = useState(""),
-    [warning, setWarning] = useState("");
-  const result = logs.find((item) => item.id === current);
+  const [user, set] = useState<User | null | undefined>(undefined);
   useEffect(() => {
-    try {
-      setCat(
-        profile.parse(
-          JSON.parse(localStorage.getItem("cat") || "null") ?? {
-            name: "",
-            age: "",
-            breed: "",
-            quirks: "",
-          },
-        ),
-      );
-      setLogs(
-        entry.array().parse(JSON.parse(localStorage.getItem("logs") || "[]")),
-      );
-    } catch {
-      setWarning("Kunde inte läsa sparade uppgifter.");
+    if (!db) {
+      set(null);
+      return;
     }
+    const { data } = db.auth.onAuthStateChange((_, session) =>
+      set(session?.user ?? null),
+    );
+    return () => data.subscription.unsubscribe();
   }, []);
-  function save(key: string, value: unknown) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      setWarning("");
-    } catch {
-      setWarning("Kunde inte spara på enheten. Kontrollera ledigt utrymme.");
+  if (user === undefined) return <main className="p-8">Hämtar KattKoll…</main>;
+  return <Dashboard key={user?.id ?? "guest"} user={user} />;
+}
+function Dashboard({ user }: { user: User | null }) {
+  const [rows, setRows] = useState<Row[]>([]),
+    [selected, choose] = useState(""),
+    [ready, setReady] = useState(false);
+  const [error, warn] = useState(""),
+    [saving, lock] = useState(false),
+    [tab, go] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [login, setLogin] = useState(""),
+    [name, setName] = useState("");
+  const account = useRef<HTMLDialogElement>(null),
+    create = useRef<HTMLDialogElement>(null);
+  const epoch = useRef(0),
+    writing = useRef(false);
+  const selectedRow = rows.find((r) => r.id === selected) ?? rows[0];
+  useEffect(() => {
+    let alive = true;
+    async function refresh() {
+      if (writing.current || document.hidden) return;
+      const token = ++epoch.current;
+      try {
+        let list: Row[];
+        if (user && db) {
+          const { data, error } = await db
+            .from("cat_books")
+            .select("*")
+            .order("id");
+          if (error) throw error;
+          list = data.flatMap((item) => {
+            const parsed = row.safeParse(item);
+            if (parsed.success) return [parsed.data];
+            if (item.owner_id === user.id) throw Error();
+            return [];
+          });
+        } else list = guests();
+        if (!alive || epoch.current !== token) return;
+        setRows(list);
+        setReady(true);
+        choose((id) =>
+          list.some((r) => r.id === id) ? id : (list[0]?.id ?? ""),
+        );
+      } catch {
+        if (alive)
+          warn(
+            "Kunde inte läsa profilerna. Kontrollera anslutningen och lagringen och ladda om sidan.",
+          );
+      }
     }
-  }
-  function update(items: Entry[]) {
-    setLogs(items);
-    save("logs", items);
-  }
-  async function select(file?: File) {
-    if (!file) return;
-    setCurrent(undefined);
-    setError("");
-    setBusy("Förbereder bilden…");
-    setImage("");
+    refresh();
+    const timer = user ? setInterval(refresh, 45000) : undefined;
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [user]);
+  async function write(next: Row[], insert = false) {
+    if (writing.current) return false;
+    writing.current = true;
+    epoch.current++;
+    lock(true);
+    warn("");
     try {
-      setImage(await compress(file));
-    } catch {
-      setError(
-        "Bilden kunde inte öppnas. Prova en annan bild i JPEG eller PNG.",
+      const records = next.map((item) =>
+        row.parse({
+          ...item,
+          owner_id: user?.id ?? "",
+          version: insert ? 1 : item.version + 1,
+        }),
       );
+      const record = records[0];
+      const list = insert
+        ? [...rows, ...records]
+        : rows.map((r) => (r.id === record.id ? record : r));
+      if (user && db) {
+        const table = db.from("cat_books");
+        const query = insert
+          ? table.insert(records)
+          : table
+              .update({ data: record.data, version: record.version })
+              .eq("id", record.id)
+              .eq("version", record.version - 1)
+              .eq("owner_id", user.id);
+        const { error, data } = await query.select("id");
+        if (error || data.length !== records.length) throw Error();
+      } else {
+        if (JSON.stringify(guests()) !== JSON.stringify(rows)) throw Error();
+        localStorage.setItem(storage, JSON.stringify(list));
+      }
+      setRows((previous) =>
+        insert
+          ? [...previous, ...records]
+          : previous.map((r) => (r.id === record.id ? record : r)),
+      );
+      if (insert) {
+        choose(record.id);
+        go(3);
+      }
+      return true;
+    } catch {
+      warn(
+        "Kunde inte spara. Kontrollera ledigt utrymme och anslutning. Om profilen har ändrats på en annan enhet behöver du ladda om.",
+      );
+      return false;
     } finally {
-      setBusy("");
+      writing.current = false;
+      lock(false);
     }
   }
-  async function analyze() {
-    setBusy("Analyserar…");
-    setCurrent(undefined);
-    setError("");
+  async function auth(email?: string) {
+    if (!db) return;
     try {
-      const response = await fetch("/api/analyze-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image, context, note, profile: cat }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setError(data.error);
+      const redirectTo = location.origin;
+      if (email) {
+        const { error } = await db.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: redirectTo },
+        });
+        if (error) throw error;
+        setLogin(
+          "Öppna länken i din e-post i samma webbläsare för att logga in.",
+        );
+      } else {
+        const { error } = await db.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo },
+        });
+        if (error) throw error;
+      }
+    } catch {
+      setLogin("Det gick inte att starta inloggningen. Försök igen senare.");
+    }
+  }
+  async function migrate() {
+    try {
+      const list = guests().filter(
+        (r) =>
+          !rows.some((x) => x.id === r.id) &&
+          (Object.values(r.data.cat).some(Boolean) ||
+            r.data.logs.length ||
+            r.data.notes.length ||
+            r.data.words.length),
+      );
+      if (!list.length) {
+        setLogin("Inga nya gästprofiler att kopiera.");
         return;
       }
-      const item = {
-        ...analysis.parse(data),
-        name: cat.name,
-        id: Date.now(),
-        context,
-        note,
-      };
-      update([item, ...logs]);
-      setCurrent(item.id);
-      requestAnimationFrame(() =>
-        document.querySelector("article")?.scrollIntoView({ block: "start" }),
-      );
+      if (
+        confirm(
+          "Kopiera följande gästprofiler med hela journalen till ditt konto? " +
+            list.map((r) => r.data.cat.name || "Min katt").join(", "),
+        )
+      ) {
+        account.current?.close();
+        await write(list, true);
+      }
     } catch {
-      setError(
-        "Kunde inte hämta analysen. Kontrollera anslutningen och försök igen.",
-      );
-    } finally {
-      setBusy("");
+      setLogin("Kunde inte läsa gästdatan.");
     }
-  }
-  function card(item: Entry) {
-    const score = item.pain_stress_score;
-    return (
-      <article className="space-y-4 scroll-mt-3">
-        <h2>{item.mood}</h2>
-        <strong>Tecken på smärta eller stress · {score}/10</strong>
-        <div className="flex gap-1 mt-2">
-          {Array.from({ length: 10 }, (_, i) => (
-            <span
-              key={i}
-              className={
-                "h-2 flex-1 rounded " +
-                (i >= score
-                  ? "bg-stone-200"
-                  : score >= 7
-                    ? "bg-orange-700"
-                    : "bg-emerald-700")
-              }
-            />
-          ))}
-        </div>
-        <p>{item.explanation}</p>
-        <h3>Feline Grimace Scale</h3>
-        {(Object.keys(labels) as Array<keyof typeof labels>).map((key) => (
-          <p key={key}>
-            <b>{labels[key]}</b> · {item.grimace_breakdown[key]}
-          </p>
-        ))}
-        <p className="bg-[#ebf2e9] p-4 rounded-2xl">{item.tip}</p>
-        <div className="flex gap-2 flex-wrap">
-          {[true, false].map((value) => (
-            <button
-              disabled={!!busy}
-              key={String(value)}
-              aria-pressed={item.feedback === value}
-              onClick={() =>
-                update(
-                  logs.map((row) =>
-                    row.id === item.id ? { ...row, feedback: value } : row,
-                  ),
-                )
-              }
-            >
-              {value ? "Stämde bra" : "Nja, inte riktigt"}
-            </button>
-          ))}
-        </div>
-      </article>
-    );
   }
   return (
     <main className="max-w-xl mx-auto px-5 pt-5 pb-36">
-      <header className="flex items-center justify-between mb-7">
+      <header className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <PawPrint fill="currentColor" />
           KattKoll
         </div>
         <button
-          aria-label="Om KattKoll"
-          onClick={() => document.querySelector("dialog")?.showModal()}
+          disabled={analyzing || editing}
+          onClick={() => account.current?.showModal()}
         >
-          <CircleHelp size={20} />
+          <UserRound size={17} />
+          {user ? "Mitt konto" : "Gäst · Logga in"}
         </button>
       </header>
-      <dialog className="m-auto max-w-sm rounded-3xl p-6 text-inherit space-y-4 backdrop:bg-black/40">
-        <h2>Om KattKoll</h2>
-        <p>
-          Fotografera en vaken katt framifrån i bra ljus. Få med hela ansiktet
-          och skuldrorna.
-        </p>
-        <p>
-          Vid analys skickas bilden, profilen och dina uppgifter till Google Gemini.
-          Profil och resultat sparas i den här webbläsaren. Bilder sparas inte i
-          loggboken.
-        </p>
-        <p>
-          AI kan misstolka ansiktsuttryck. Även vid låg poäng kan katten ha ont.
-          Kontakta veterinär vid oro.
-        </p>
-        <form method="dialog">
-          <button>Stäng</button>
-        </form>
-      </dialog>
-      {warning && <p role="alert">{warning}</p>}
-      <h1>
-        {tab === 0
-          ? "Hur mår " + (cat.name.trim() || "din katt") + "?"
-          : tabs[tab]}
-      </h1>
-      {tab === 0 && (
-        <>
-          <p className="mb-5">Få hjälp att tolka kattens ansiktsuttryck.</p>
-          <fieldset disabled={!!busy} className="space-y-5">
-            <label className="flex flex-col items-center rounded-3xl bg-[#e6eee5] p-4 cursor-pointer focus-within:ring-2">
-              <input
-                className="sr-only"
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  void select(file);
-                }}
-              />
-              <img
-                src={image || "/cat.svg"}
-                alt={image ? "Vald bild" : ""}
-                className={
-                  image ? "h-52 object-contain mb-3 rounded-xl" : "h-32"
-                }
-              />
-              <span className="flex items-center gap-2 bg-white py-3 px-5 rounded-full shadow-sm font-bold">
-                <Camera size={19} />
-                {image ? "Byt bild" : "Ta eller välj bild"}
-              </span>
-              <small className="mt-2">
-                Se till att ansiktet och skuldrorna syns.
-              </small>
-            </label>
-            <section>
-              <h3>Vad gör katten?</h3>
-              <div className="flex flex-wrap gap-2 mt-3">
-                {contexts.map((label, i) => {
-                  const Icon = situations[i];
-                  return (
-                    <button
-                      key={label}
-                      aria-pressed={context === label}
-                      onClick={() => {
-                        setContext(context === label ? "" : label);
-                        setCurrent(undefined);
-                      }}
-                    >
-                      <Icon size={16} />
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-            <label className="block font-bold">
-              Anteckning <small className="font-normal">(valfritt)</small>
-              <textarea
-                maxLength={500}
-                placeholder="Något du har lagt märke till?"
-                value={note}
-                onChange={(e) => {
-                  setNote(e.target.value);
-                  setCurrent(undefined);
-                }}
-              />
-            </label>
-            <button
-              className="primary"
-              disabled={!image || !!busy}
-              onClick={analyze}
-            >
-              {busy ? (
-                <LoaderCircle className="animate-spin" />
-              ) : (
-                <Sparkles size={20} />
-              )}
-              {busy || "Analysera katten med AI"}
+      <dialog ref={account}>
+        <h2>{user ? "Mitt konto" : "Välkommen"}</h2>
+        {user ? (
+          <>
+            <p>{user.email}</p>
+            <p>
+              Dina katter synkas när sidan är aktiv. Gästprofiler stannar på
+              enheten tills du väljer att kopiera dem.
+            </p>
+            <button disabled={!ready || saving} onClick={migrate}>
+              Kopiera gästprofiler
             </button>
-          </fieldset>
-          {error && <p role="alert">{error}</p>}
-          <p className="text-center text-xs my-4">
-            Bild och uppgifter skickas till Google Gemini. AI kan ha fel.
-            <br />
-            Kontakta veterinär vid oro oavsett poäng.
-          </p>
-          {result && card(result)}
-        </>
-      )}
-      {tab === 1 && (
-        <article>
-          <AudioLines />
-          <h2>Din katts ordbok</h2>
-          <p>Snart kan du samla kattens ljud och vad de brukar betyda.</p>
-        </article>
-      )}
-      {tab === 2 && (
-        <>
-          <p>Resultaten sparas på den här enheten.</p>
-          {!logs.length && (
-            <article>Din första analys visas här när den är klar.</article>
-          )}
-          {logs.map((item) => (
-            <details key={item.id}>
-              <summary>
-                {item.name || "Min katt"} ·{" "}
-                {new Date(item.id).toLocaleString("sv-SE")} ·{" "}
-                {item.pain_stress_score}/10
-              </summary>
-              <p>
-                {item.context} {item.note}
-              </p>
-              {card(item)}
-            </details>
-          ))}
-        </>
-      )}
-      {tab === 3 && (
-        <>
-          <p>
-            Profilen sparas automatiskt på enheten och följer med vid analys.
-          </p>
-          <article className="grid gap-4">
-            {(Object.keys(fields) as Array<keyof typeof fields>).map((key) => (
-              <label key={key}>
-                {fields[key]}
-                <input
-                  maxLength={500}
-                  value={cat[key]}
-                  onChange={(e) => {
-                    const next = { ...cat, [key]: e.target.value };
-                    setCat(next);
-                    save("cat", next);
-                    setCurrent(undefined);
+            <button
+              onClick={async () => {
+                if ((await db!.auth.signOut({ scope: "local" })).error)
+                  setLogin("Kunde inte logga ut. Försök igen.");
+              }}
+            >
+              Logga ut
+            </button>
+          </>
+        ) : (
+          <>
+            <p>
+              Som gäst sparar du på den här enheten. Ett konto låter dig följa
+              dina katter på flera enheter och dela med familjen.
+            </p>
+            {db ? (
+              <>
+                <button onClick={() => auth()}>Fortsätt med Google</button>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    auth(String(new FormData(e.currentTarget).get("email")));
                   }}
-                />
-              </label>
-            ))}
-          </article>
+                >
+                  <label>
+                    E-post
+                    <input
+                      required
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                    />
+                  </label>
+                  <button className="primary mt-3">
+                    Skicka inloggningslänk
+                  </button>
+                </form>
+              </>
+            ) : (
+              <p>
+                Konton är ännu inte aktiverade här. Du kan använda alla lokala
+                funktioner som gäst.
+              </p>
+            )}
+          </>
+        )}
+        <p role="status">{login}</p>
+        <button onClick={() => account.current?.close()}>Stäng</button>
+      </dialog>
+      <dialog ref={create}>
+        <h2>Lägg till katt</h2>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            const first = rows[0];
+            const reuse =
+              !user &&
+              rows.length === 1 &&
+              !Object.values(first.data.cat).some(Boolean) &&
+              !first.data.logs.length &&
+              !first.data.notes.length &&
+              !first.data.words.length;
+            const added = fresh(name.trim());
+            if (reuse) added.id = first.id;
+            if (await write([added], !reuse)) {
+              go(3);
+              setName("");
+              create.current?.close();
+            }
+          }}
+        >
+          <label>
+            Kattens namn
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={70}
+            />
+          </label>
+          <button disabled={saving || !name.trim()} className="primary my-3">
+            Skapa profil
+          </button>
+        </form>
+        {error && <p role="alert">{error}</p>}
+        <button onClick={() => create.current?.close()}>Avbryt</button>
+      </dialog>
+      {error && (
+        <p role="alert" className="sticky top-0 z-10 bg-white">
+          {error}
+        </p>
+      )}
+      {ready && (
+        <>
+          <div className="flex items-center justify-between">
+            <h3>Mina katter</h3>
+            <button
+              disabled={saving || analyzing || editing}
+              onClick={() => create.current?.showModal()}
+            >
+              <Plus size={16} />
+              Lägg till katt
+            </button>
+          </div>
+          <div className="cats">
+            {rows.map((r) => {
+              const { cat, logs } = r.data;
+              return (
+                <button
+                  key={r.id}
+                  disabled={saving || analyzing || editing}
+                  aria-pressed={selectedRow?.id === r.id}
+                  onClick={() => {
+                    choose(r.id);
+                    if (r.owner_id !== (user?.id ?? "")) go(2);
+                    else if (r.id === selectedRow?.id) go(3);
+                  }}
+                >
+                  <img alt="" src={cat.photo || "/cat.svg"} />
+                  <span>
+                    <b>{cat.name || "Min katt"}</b>
+                    <small>
+                      {r.owner_id !== (user?.id ?? "")
+                        ? "Delad · läsläge"
+                        : logs[0]
+                          ? logs[0].pain_stress_score +
+                            "/10 · " +
+                            new Date(logs[0].id).toLocaleDateString("sv-SE", {
+                              day: "numeric",
+                              month: "short",
+                            })
+                          : "Ingen analys"}
+                    </small>
+                  </span>
+                  <ChevronRight size={14} />
+                </button>
+              );
+            })}
+          </div>
+          {selectedRow ? (
+            <Workspace
+              key={selectedRow.id}
+              record={selectedRow}
+              tab={
+                tab === 0 && selectedRow.owner_id !== (user?.id ?? "") ? 2 : tab
+              }
+              setTab={go}
+              readOnly={selectedRow.owner_id !== (user?.id ?? "")}
+              saving={saving}
+              onEditing={setEditing}
+              onAnalyzing={setAnalyzing}
+              saveBook={(data: Book) => write([{ ...selectedRow, data }])}
+            />
+          ) : (
+            <article>
+              <h2>Vem bor hos dig?</h2>
+              <p>
+                Lägg till din första katt eller kopiera dina gästprofiler under
+                Mitt konto.
+              </p>
+            </article>
+          )}
         </>
       )}
-      <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-stone-200">
-        <div className="max-w-xl mx-auto grid grid-cols-4">
-          {tabs.map((label, i) => {
-            const Icon = icons[i];
-            return (
-              <button
-                key={label}
-                aria-current={tab === i ? "page" : undefined}
-                onClick={() => {
-                  setTab(i);
-                  window.scrollTo(0, 0);
-                }}
-              >
-                <Icon size={23} />
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
     </main>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Info,
+  RotateCcw,
   Cat,
   ScanFace,
   AudioLines,
@@ -60,6 +62,7 @@ async function compress(file: File, limit = 1024) {
 }
 export default function Workspace(
   props: Props & {
+    clearWarning: () => void;
     onEditing: (value: boolean) => void;
     onAnalyzing: (value: boolean) => void;
     tab: number;
@@ -93,6 +96,50 @@ export default function Workspace(
     if (!changed) setDraftVersion(record.version);
   }, [record.version, changed]);
   const result = logs.find((item) => item.id === current);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const infoDialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const hasMeasurement = Boolean(
+    image || context || note || result || error || busy,
+  );
+  function resetMeasurement() {
+    if (fileInput.current) fileInput.current.value = "";
+    setImage("");
+    setContext("");
+    setNote("");
+    setCurrent(undefined);
+    setError("");
+    props.clearWarning();
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
+  const resetButton = (
+    <button
+      type="button"
+      className="shrink-0 min-h-11"
+      disabled={!!busy || saving}
+      onClick={resetMeasurement}
+    >
+      <RotateCcw size={16} aria-hidden />
+      Ny mätning
+    </button>
+  );
+  const infoButton = (
+    <button
+      type="button"
+      className="!bg-transparent !border-0 !px-0 min-h-11 underline underline-offset-4 decoration-[#a2b9a9]"
+      aria-haspopup="dialog"
+      onClick={() => infoDialog.current?.showModal()}
+    >
+      <Info size={17} aria-hidden />
+      Så här bedömer AI:n
+    </button>
+  );
   async function update(items: Entry[]) {
     return saveBook({ ...record.data, logs: items });
   }
@@ -204,6 +251,10 @@ export default function Workspace(
             </button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-stone-200 pt-3">
+          {infoButton}
+          {tab === 0 && resetButton}
+        </div>
       </article>
     );
   }
@@ -247,14 +298,41 @@ export default function Workspace(
         </form>
       </dialog>
 
-      <h1>
-        {tab === 0
-          ? "Hur mår " + (cat.name.trim() || "din katt") + "?"
-          : tabs[tab]}
-      </h1>
+      <dialog ref={infoDialog} aria-labelledby="scale-title">
+        <h2 id="scale-title">Inspirerad av Feline Grimace Scale</h2>
+        <p>
+          Bedömningen utgår från principerna i Feline Grimace Scale – en
+          vetenskapligt framtagen skala från Université de Montréal som tittar
+          på fem områden i kattens ansikte: öron, ögon, nosparti, morrhår och
+          huvudposition.
+        </p>
+        <p className="bg-[#e6eee5] rounded-2xl p-4">
+          AI-analysen är ett observationsstöd och inte kliniskt validerad.
+          Poängen kan påverkas av ljus, vinkel, pälsfärg eller om katten sover.
+          Kontakta alltid veterinär om du är orolig för din katt, oavsett poäng.
+        </p>
+        <form method="dialog">
+          <button className="primary">Stäng</button>
+        </form>
+      </dialog>
+      <div className="flex flex-wrap items-center gap-x-3 mb-2">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 max-w-full focus:outline-none"
+        >
+          {tab === 0
+            ? "Hur mår " + (cat.name.trim() || "din katt") + "?"
+            : tabs[tab]}
+        </h1>
+        {tab === 0 && hasMeasurement && (
+          <div className="ml-auto">{resetButton}</div>
+        )}
+      </div>
       {tab === 0 && !readOnly && (
         <>
-          <p className="mb-5">Få hjälp att tolka kattens ansiktsuttryck.</p>
+          <p>Få hjälp att tolka kattens ansiktsuttryck.</p>
+          <div className="mb-2">{infoButton}</div>
           <fieldset
             disabled={!!busy || saving || readOnly}
             className="space-y-5"
@@ -262,6 +340,7 @@ export default function Workspace(
             <label className="flex flex-col items-center rounded-3xl bg-[#e6eee5] p-4 cursor-pointer focus-within:ring-2">
               <input
                 className="sr-only"
+                ref={fileInput}
                 type="file"
                 accept="image/*"
                 onChange={(e) => {

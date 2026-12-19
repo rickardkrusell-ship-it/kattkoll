@@ -2,8 +2,28 @@ import { z } from "zod";
 import { entry, profile } from "./model";
 import { createClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+// Public browser configuration. Keep overrides paired to avoid mixing projects.
+const customUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+const customKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+const [url, key] =
+  customUrl || customKey
+    ? [customUrl, customKey]
+    : [
+        "https://iarnhdgavupisuvoezsx.supabase.co",
+        "sb_publishable_KZSSy9lTc3-DSYBjTGynMg_AjO0JVTi",
+      ];
+export async function googleEnabled() {
+  if (!url || !key) return false;
+  try {
+    const response = await fetch(url + "/auth/v1/settings", {
+      headers: { apikey: key },
+      cache: "no-store",
+    });
+    return response.ok && (await response.json()).external?.google === true;
+  } catch {
+    return false;
+  }
+}
 export const db =
   typeof window !== "undefined" && url && key ? createClient(url, key) : null;
 const info = z.string().max(500);

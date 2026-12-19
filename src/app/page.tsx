@@ -1,6 +1,15 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import { db, guests, row, storage, fresh, type Row, type Book } from "../books";
+import {
+  googleEnabled,
+  db,
+  guests,
+  row,
+  storage,
+  fresh,
+  type Row,
+  type Book,
+} from "../books";
 import { PawPrint, UserRound, Plus, ChevronRight } from "lucide-react";
 import Workspace from "./workspace";
 import type { User } from "@supabase/supabase-js";
@@ -31,6 +40,7 @@ function Dashboard({ user }: { user: User | null }) {
   const [analyzing, setAnalyzing] = useState(false);
   const [login, setLogin] = useState(""),
     [name, setName] = useState("");
+  const [google, setGoogle] = useState(false);
   const account = useRef<HTMLDialogElement>(null),
     create = useRef<HTMLDialogElement>(null);
   const epoch = useRef(0),
@@ -193,7 +203,10 @@ function Dashboard({ user }: { user: User | null }) {
         </div>
         <button
           disabled={analyzing || editing}
-          onClick={() => account.current?.showModal()}
+          onClick={() => {
+            account.current?.showModal();
+            if (!user) void googleEnabled().then(setGoogle);
+          }}
         >
           <UserRound size={17} />
           {user ? "Mitt konto" : "Gäst · Logga in"}
@@ -228,7 +241,9 @@ function Dashboard({ user }: { user: User | null }) {
             </p>
             {db ? (
               <>
-                <button onClick={() => auth()}>Fortsätt med Google</button>
+                {google && (
+                  <button onClick={() => auth()}>Fortsätt med Google</button>
+                )}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();

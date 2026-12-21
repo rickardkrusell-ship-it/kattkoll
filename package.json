@@ -5,7 +5,7 @@
     "build": "next build --webpack",
     "dev": "next dev",
     "start": "next start",
-    "test": "node tests/family.mjs"
+    "test": "node tests/family.mjs && tsx tests/quota.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
@@ -24,6 +24,7 @@
     "@types/react-dom": "^19.3.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }
 }

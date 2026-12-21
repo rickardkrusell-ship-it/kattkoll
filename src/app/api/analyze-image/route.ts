@@ -1,3 +1,4 @@
+import { withQuota } from "../allowance";
 import { generateContent } from "../gemini";
 import { z } from "zod";
 import { analysis, contexts, profile } from "../../../model";
@@ -59,55 +60,57 @@ export async function POST(request: Request) {
   const { image, ...details } = parsed.data;
   const [header, base64] = image.split(",");
   const mimeType = header.slice("data:".length, -";base64".length);
-  try {
-    const reply = await generateContent(
-      apiKey,
-      system,
-      details,
-      responseSchema,
-      mimeType,
-      base64,
-    );
-    if (reply instanceof Response) return reply;
-    const result = z.object({ analysis: z.unknown() }).parse(reply.value);
-    if (result?.analysis === null)
-      return fail(
-        "Ta en ny bild framifrån där den vakna kattens ansikte och skuldror syns tydligt.",
-        422,
+  return withQuota(request, async () => {
+    try {
+      const reply = await generateContent(
+        apiKey,
+        system,
+        details,
+        responseSchema,
+        mimeType,
+        base64,
       );
-    const parsedResult = analysis.safeParse(result?.analysis);
-    if (!parsedResult.success) {
-      const fields: Record<string, string> = {
-        mood: "humör",
-        pain_stress_score: "poäng",
-        grimace_breakdown: "ansiktsuttryck",
-        ears: "öron",
-        eyes: "ögon",
-        whiskers: "morrhår",
-        head_position: "huvudposition",
-        explanation: "förklaring",
-        tip: "råd",
-      };
-      const missing = parsedResult.error.issues.map(
-        (issue) => fields[String(issue.path.at(-1))] ?? "analys",
-      );
+      if (reply instanceof Response) return reply;
+      const result = z.object({ analysis: z.unknown() }).parse(reply.value);
+      if (result?.analysis === null)
+        return fail(
+          "Ta en ny bild framifrån där den vakna kattens ansikte och skuldror syns tydligt.",
+          422,
+        );
+      const parsedResult = analysis.safeParse(result?.analysis);
+      if (!parsedResult.success) {
+        const fields: Record<string, string> = {
+          mood: "humör",
+          pain_stress_score: "poäng",
+          grimace_breakdown: "ansiktsuttryck",
+          ears: "öron",
+          eyes: "ögon",
+          whiskers: "morrhår",
+          head_position: "huvudposition",
+          explanation: "förklaring",
+          tip: "råd",
+        };
+        const missing = parsedResult.error.issues.map(
+          (issue) => fields[String(issue.path.at(-1))] ?? "analys",
+        );
+        return fail(
+          `Gemini gav ett ofullständigt eller ogiltigt svar (${missing.join(", ")}). Försök igen.`,
+          502,
+        );
+      }
+      const data = parsedResult.data;
+      if (data.pain_stress_score >= 7 && !/veterinär/i.test(data.tip))
+        data.tip += " Kontakta veterinär snarast.";
+      return Response.json(data);
+    } catch (error) {
+      if (error instanceof Error && error.name === "TimeoutError")
+        return fail("Gemini svarade inte i tid. Försök igen.", 504);
+      if (error instanceof SyntaxError)
+        return fail("Gemini gav ett oläsligt svar. Försök igen.", 502);
       return fail(
-        `Gemini gav ett ofullständigt eller ogiltigt svar (${missing.join(", ")}). Försök igen.`,
+        "Anslutningen till Gemini misslyckades. Försök igen om en stund.",
         502,
       );
     }
-    const data = parsedResult.data;
-    if (data.pain_stress_score >= 7 && !/veterinär/i.test(data.tip))
-      data.tip += " Kontakta veterinär snarast.";
-    return Response.json(data);
-  } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError")
-      return fail("Gemini svarade inte i tid. Försök igen.", 504);
-    if (error instanceof SyntaxError)
-      return fail("Gemini gav ett oläsligt svar. Försök igen.", 502);
-    return fail(
-      "Anslutningen till Gemini misslyckades. Försök igen om en stund.",
-      502,
-    );
-  }
+  });
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { db, today, type Book, type Row } from "../books";
+import { aiFetch } from "./usage";
 import { wav } from "./audio";
 import { Mic, Square, Sparkles } from "lucide-react";
 export type Props = {
@@ -9,7 +10,7 @@ export type Props = {
   saveBook: (book: Book) => Promise<boolean>;
 };
 async function interpret(body: object) {
-  const response = await fetch("/api/interpret", {
+  const response = await aiFetch("/api/interpret", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -298,8 +299,13 @@ export function Journal({ record, readOnly, saving, saveBook }: Props) {
                           })
                         ).summary,
                       );
-                    } catch {
-                      show("Kunde inte jämföra just nu. Försök igen.");
+                    } catch (e) {
+                      show(
+                        e instanceof Error &&
+                          e.message.startsWith("Du har använt")
+                          ? e.message
+                          : "Kunde inte jämföra just nu. Försök igen.",
+                      );
                     } finally {
                       wait(false);
                     }
@@ -465,7 +471,7 @@ export function Dialect({ record, readOnly, saving, saveBook }: Props) {
                     } catch (e) {
                       warn(
                         e instanceof Error &&
-                          /^(Gemini|Inget|Välj|Tolkningen|Analysgränsen)/.test(
+                          /^(Du har använt|Gemini|Inget|Välj|Tolkningen|Analysgränsen)/.test(
                             e.message,
                           )
                           ? e.message

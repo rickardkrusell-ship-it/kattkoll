@@ -12,6 +12,7 @@ import {
 } from "../books";
 import { PawPrint, UserRound, Plus, ChevronRight } from "lucide-react";
 import AccountForm from "./account-form";
+import { Guide } from "./guide";
 import Workspace from "./workspace";
 import type { User } from "@supabase/supabase-js";
 
@@ -27,7 +28,13 @@ export default function Home() {
     );
     return () => data.subscription.unsubscribe();
   }, []);
-  if (user === undefined) return <main className="p-8">Hämtar KattKoll…</main>;
+  if (user === undefined)
+    return (
+      <main className="max-w-xl mx-auto px-5 py-8">
+        Hämtar KattKoll…
+        <Guide />
+      </main>
+    );
   return <Dashboard key={user?.id ?? "guest"} user={user} />;
 }
 function Dashboard({ user }: { user: User | null }) {
@@ -380,6 +387,7 @@ function Dashboard({ user }: { user: User | null }) {
           )}
         </>
       )}
+      {tab === 0 && <Guide />}
     </main>
   );
 }

@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { contexts, analysis, type Entry } from "../model";
 import { Journal, Family, Dialect, type Props } from "./journal";
+import { Usage, aiFetch } from "./usage";
+import { Sponsor } from "./sponsor";
 import { today } from "../books";
 const tabs = ["Analysera", "Dialekt", "Loggbok", "Profil"];
 const icons = [ScanFace, AudioLines, BookOpen, Cat];
@@ -164,7 +166,7 @@ export default function Workspace(
     setCurrent(undefined);
     setError("");
     try {
-      const response = await fetch("/api/analyze-image", {
+      const response = await aiFetch("/api/analyze-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -329,6 +331,7 @@ export default function Workspace(
           <div className="ml-auto">{resetButton}</div>
         )}
       </div>
+      {tab !== 3 && !readOnly && <Usage />}
       {tab === 0 && !readOnly && (
         <>
           <p>Få hjälp att tolka kattens ansiktsuttryck.</p>
@@ -417,7 +420,12 @@ export default function Workspace(
             <br />
             Kontakta veterinär vid oro oavsett poäng.
           </p>
-          {result && card(result)}
+          {result && (
+            <>
+              {card(result)}
+              <Sponsor slot="result" />
+            </>
+          )}
         </>
       )}
       {tab === 1 && <Dialect {...props} />}
@@ -442,6 +450,7 @@ export default function Workspace(
           ))}
         </>
       )}
+      {tab === 2 && <Sponsor slot="journal" />}
       {tab === 3 && (
         <>
           <article>

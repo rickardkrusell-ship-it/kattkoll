@@ -1,3 +1,4 @@
+import { withQuota } from "../allowance";
 import { z } from "zod";
 import { generateContent } from "../gemini";
 const field = z.string().max(500);
@@ -65,34 +66,41 @@ export async function POST(request: Request) {
         properties: { summary: string },
         required: ["summary"],
       };
-  try {
-    const reply = await generateContent(
-      key,
-      system,
-      sound ? { context: data.context, dictionary: data.dictionary } : data,
-      schema,
-      sound ? "audio/wav" : undefined,
-      sound ? data.audio : undefined,
-    );
-    if (reply instanceof Response) return reply;
-    if (!sound)
+  return withQuota(request, async () => {
+    try {
+      const reply = await generateContent(
+        key,
+        system,
+        sound ? { context: data.context, dictionary: data.dictionary } : data,
+        schema,
+        sound ? "audio/wav" : undefined,
+        sound ? data.audio : undefined,
+      );
+      if (reply instanceof Response) return reply;
+      if (!sound)
+        return Response.json(
+          z
+            .object({ summary: z.string().trim().min(1).max(1200) })
+            .parse(reply.value),
+        );
+      if (
+        z.object({ audible: z.literal(false) }).safeParse(reply.value).success
+      )
+        return fail(
+          "Inget tydligt kattljud hördes. Prova ett nytt klipp.",
+          422,
+        );
       return Response.json(
         z
-          .object({ summary: z.string().trim().min(1).max(1200) })
+          .object({
+            audible: z.literal(true),
+            sound: field.min(1),
+            meaning: field.min(1),
+          })
           .parse(reply.value),
       );
-    if (z.object({ audible: z.literal(false) }).safeParse(reply.value).success)
-      return fail("Inget tydligt kattljud hördes. Prova ett nytt klipp.", 422);
-    return Response.json(
-      z
-        .object({
-          audible: z.literal(true),
-          sound: field.min(1),
-          meaning: field.min(1),
-        })
-        .parse(reply.value),
-    );
-  } catch {
-    return fail("Tolkningen kunde inte slutföras. Prova igen.");
-  }
+    } catch {
+      return fail("Tolkningen kunde inte slutföras. Prova igen.");
+    }
+  });
 }

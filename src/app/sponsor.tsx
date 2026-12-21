@@ -9,6 +9,8 @@ export function Sponsor({ slot }: { slot: keyof typeof sponsors }) {
       </small>
       <a
         href={ad.href}
+        data-sponsor={slot}
+        referrerPolicy="no-referrer"
         target="_blank"
         rel="noopener noreferrer sponsored"
         className="mt-1 flex items-center justify-between gap-3 hover:underline"

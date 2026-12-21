@@ -1,4 +1,5 @@
 "use client";
+import { ShareCard } from "./share-card";
 import { useEffect, useRef, useState } from "react";
 import {
   Info,
@@ -423,7 +424,8 @@ export default function Workspace(
           {result && (
             <>
               {card(result)}
-              <Sponsor slot="result" />
+              <ShareCard key={result.id} entry={result} image={image} />
+              {result.pain_stress_score < 7 && <Sponsor slot="result" />}
             </>
           )}
         </>

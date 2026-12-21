@@ -40,4 +40,12 @@ Detta är ingen global utgiftsgräns. Flera nätverk eller konton ger separata k
 
 ## Synlighet och annonser
 
-NEXT_PUBLIC_SITE_URL kan ange den riktiga publika adressen. Annars används Vercels produktionsadress om tillgänglig och därefter https://kattkoll.app. Kontrollera robots.txt och sitemap.xml efter domänbyte. I src/config/sponsors.ts ligger två exempel utan affiliate-id. Byt destination och text och sätt example till false när avtal finns. Märkningen Annons finns kvar.
+NEXT_PUBLIC_SITE_URL kan ange den riktiga publika adressen. Annars används Vercels produktionsadress om tillgänglig och därefter https://kattkoll.vercel.app. Kontrollera robots.txt och sitemap.xml efter domänbyte. I src/config/sponsors.ts ligger tre exempel utan affiliate-id. Byt destination och text och sätt example till false när avtal finns. Märkningen Annons finns kvar.
+
+## Startsidan och lanseringen
+
+Gäster möts av startsidan. Inloggade kommer direkt till sina profiler. Länka direkt till bild, ljud, loggbok eller profil med `/#analysera`, `/#dialekt`, `/#loggbok` eller `/#profil`. Logotypen går till `/#start`. De åtta guiderna i `src/config/articles.ts` får egna statiska sidor, delningsmetadata och poster i webbplatskartan.
+
+Delningskortet skapas lokalt från den komprimerade bilden och det aktuella resultatet. Granska text och foto innan delning. Vid 0 poäng och utan identifierade varningsord kan en påhittad replik visas. Vid 1–3 poäng eller varningsord används neutral text. Från 4 poäng döljs kortet och från 7 poäng döljs även annonsen under resultatet. Detta är presentationsval och inga medicinska gränsvärden. Textfiltret kan missa nyanser.
+
+Se [checklistan för lansering](LANSERING.md) för kontaktuppgifter, frivillig statistik, domänbyte och förslag på inlägg.

@@ -1,5 +1,8 @@
 import type { MetadataRoute } from "next";
-import { site } from "../config/site";
+import { articles } from "../config/articles";
+import { infoSlugs, site } from "../config/site";
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [{ url: site.href }];
+  return ["", ...articles.map((a) => a.slug), ...infoSlugs].map((slug) => ({
+    url: new URL("/" + slug, site).href,
+  }));
 }

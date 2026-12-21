@@ -1,393 +1,224 @@
-"use client";
-import { useEffect, useState, useRef } from "react";
 import {
-  googleEnabled,
-  db,
-  guests,
-  row,
-  storage,
-  fresh,
-  type Row,
-  type Book,
-} from "../books";
-import { PawPrint, UserRound, Plus, ChevronRight } from "lucide-react";
-import AccountForm from "./account-form";
-import { Guide } from "./guide";
-import Workspace from "./workspace";
-import type { User } from "@supabase/supabase-js";
+  ArrowRight,
+  AudioLines,
+  Camera,
+  Check,
+  Heart,
+  Plus,
+  PawPrint,
+} from "lucide-react";
+import Home from "./dashboard";
+import { Footer } from "./brand";
+import { Sponsor } from "./sponsor";
+import { articles } from "../config/articles";
 
-export default function Home() {
-  const [user, set] = useState<User | null | undefined>(undefined);
-  useEffect(() => {
-    if (!db) {
-      set(null);
-      return;
-    }
-    const { data } = db.auth.onAuthStateChange((_, session) =>
-      set(session?.user ?? null),
-    );
-    return () => data.subscription.unsubscribe();
-  }, []);
-  if (user === undefined)
-    return (
-      <main className="max-w-xl mx-auto px-5 py-8">
-        Hämtar KattKoll…
-        <Guide />
-      </main>
-    );
-  return <Dashboard key={user?.id ?? "guest"} user={user} />;
-}
-function Dashboard({ user }: { user: User | null }) {
-  const [rows, setRows] = useState<Row[]>([]),
-    [selected, choose] = useState(""),
-    [ready, setReady] = useState(false);
-  const [error, warn] = useState(""),
-    [saving, lock] = useState(false),
-    [tab, go] = useState(0);
-  const [editing, setEditing] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [login, setLogin] = useState(""),
-    [name, setName] = useState("");
-  const [google, setGoogle] = useState(false);
-  const account = useRef<HTMLDialogElement>(null),
-    create = useRef<HTMLDialogElement>(null);
-  const epoch = useRef(0),
-    writing = useRef(false);
-  const selectedRow = rows.find((r) => r.id === selected) ?? rows[0];
-  useEffect(() => {
-    let alive = true;
-    async function refresh() {
-      if (writing.current || document.hidden) return;
-      const token = ++epoch.current;
-      try {
-        let list: Row[];
-        if (user && db) {
-          const { data, error } = await db
-            .from("cat_books")
-            .select("*")
-            .order("id");
-          if (error) throw error;
-          list = data.flatMap((item) => {
-            const parsed = row.safeParse(item);
-            if (parsed.success) return [parsed.data];
-            if (item.owner_id === user.id) throw Error();
-            return [];
-          });
-        } else list = guests();
-        if (!alive || epoch.current !== token) return;
-        setRows(list);
-        setReady(true);
-        choose((id) =>
-          list.some((r) => r.id === id) ? id : (list[0]?.id ?? ""),
-        );
-      } catch {
-        if (alive)
-          warn(
-            "Kunde inte läsa profilerna. Kontrollera anslutningen och lagringen och ladda om sidan.",
-          );
-      }
-    }
-    refresh();
-    const timer = user ? setInterval(refresh, 45000) : undefined;
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("storage", refresh);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("storage", refresh);
-    };
-  }, [user]);
-  async function write(next: Row[], insert = false) {
-    if (writing.current) return false;
-    writing.current = true;
-    epoch.current++;
-    lock(true);
-    warn("");
-    try {
-      const records = next.map((item) =>
-        row.parse({
-          ...item,
-          owner_id: user?.id ?? "",
-          version: insert ? 1 : item.version + 1,
-        }),
-      );
-      const record = records[0];
-      const list = insert
-        ? [...rows, ...records]
-        : rows.map((r) => (r.id === record.id ? record : r));
-      if (user && db) {
-        const table = db.from("cat_books");
-        const query = insert
-          ? table.insert(records)
-          : table
-              .update({ data: record.data, version: record.version })
-              .eq("id", record.id)
-              .eq("version", record.version - 1)
-              .eq("owner_id", user.id);
-        const { error, data } = await query.select("id");
-        if (error || data.length !== records.length) throw Error();
-      } else {
-        if (JSON.stringify(guests()) !== JSON.stringify(rows)) throw Error();
-        localStorage.setItem(storage, JSON.stringify(list));
-      }
-      setRows((previous) =>
-        insert
-          ? [...previous, ...records]
-          : previous.map((r) => (r.id === record.id ? record : r)),
-      );
-      if (insert) {
-        choose(record.id);
-        go(3);
-      }
-      return true;
-    } catch {
-      warn(
-        "Kunde inte spara. Kontrollera ledigt utrymme och anslutning. Om profilen har ändrats på en annan enhet behöver du ladda om.",
-      );
-      return false;
-    } finally {
-      writing.current = false;
-      lock(false);
-    }
-  }
-  const [initial, setInitial] = useState<"login" | "signup">("signup");
-  const [open, setOpen] = useState(false);
-  function showAccount(mode: "login" | "signup") {
-    setLogin("");
-    setInitial(mode);
-    setOpen(true);
-    account.current?.showModal();
-    if (!user) void googleEnabled().then(setGoogle);
-  }
-  async function migrate() {
-    try {
-      const list = guests().filter(
-        (r) =>
-          !rows.some((x) => x.id === r.id) &&
-          (Object.values(r.data.cat).some(Boolean) ||
-            r.data.logs.length ||
-            r.data.notes.length ||
-            r.data.words.length),
-      );
-      if (!list.length) {
-        setLogin("Inga nya gästprofiler att kopiera.");
-        return;
-      }
-      if (
-        confirm(
-          "Kopiera följande gästprofiler med hela journalen till ditt konto? " +
-            list.map((r) => r.data.cat.name || "Min katt").join(", "),
-        )
-      ) {
-        account.current?.close();
-        await write(list, true);
-      }
-    } catch {
-      setLogin("Kunde inte läsa gästdatan.");
-    }
-  }
+const tools = [
+  [
+    "blick",
+    "Analysera en bild",
+    "Se vad öron, ögon och morrhår kan säga om hur din katt mår.",
+    "analysera",
+  ],
+  [
+    "mjau",
+    "Tolka ett mjau",
+    "Spela in ett jamande och bygg en egen ordbok för just din katt.",
+    "dialekt",
+  ],
+  [
+    "bok",
+    "Följ vardagen",
+    "Spara vikt, vanor och små förändringar i kattens loggbok.",
+    "loggbok",
+  ],
+  [
+    "vanner",
+    "Samla dina katter",
+    "Ge varje katt en egen profil och dela den med familjen.",
+    "profil",
+  ],
+];
+const questions = [
+  [
+    "Är KattKoll gratis?",
+    "Ja. Du har tre AI-försök per dag för bilder, ljud och jämförelser tillsammans. Gränsen fylls på vid svensk midnatt. Som gäst delar du gränsen med andra på samma IP-adress. Du kan alltid skriva i loggboken och ordboken.",
+  ],
+  [
+    "Behöver jag skapa ett konto?",
+    "Nej, prova direkt som gäst. Då sparas dina katter i den här webbläsaren. Med ett konto kan du kopiera över dina gästprofiler under Mitt konto och nå dem från fler enheter.",
+  ],
+  [
+    "Hur tar jag en bra bild?",
+    "Välj en stund när katten är vaken och vilar ostört. Fota framifrån i jämnt dagsljus utan blixt. Få med hela ansiktet, båda öronen och axlarna.",
+  ],
+  [
+    "Hur vet man om en katt har ont eller är stressad?",
+    "Lägg märke till om katten gömmer sig, äter mindre eller rör sig annorlunda. Ett ansiktsuttryck räcker inte för att avgöra orsaken. Även en katt med låg AI-poäng kan ha ont. Kontakta veterinär vid oro.",
+  ],
+  [
+    "Kan AI verkligen översätta jamanden?",
+    "AI:n föreslår en möjlig tolkning utifrån ljudet, situationen och din ordbok. Du kan ändra förslaget och spara det som stämmer för din katt.",
+  ],
+  [
+    "Kan jag ha flera katter?",
+    "Ja. Välj Lägg till katt i appen. Varje katt har sin egen loggbok och dialekt. Med ett konto kan du också ge en familjemedlem läsåtkomst till en kattprofil.",
+  ],
+  [
+    "Vad händer med mina bilder och ljud?",
+    "När du ber om en analys skickas underlaget till Google Gemini via KattKolls server. Själva analysbilden och ljudklippet sparas inte i loggboken. En profilbild som du själv lägger till sparas med profilen.",
+  ],
+];
+
+export default function Page() {
   return (
-    <main className="max-w-xl mx-auto px-5 pt-5 pb-36">
-      <header className="flex items-center justify-between flex-wrap gap-2 mb-6">
-        <div className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <PawPrint fill="currentColor" />
-          KattKoll
+    <Home>
+      <div className="wrap welcome">
+        <div className="intro">
+          <div className="kicker">
+            <PawPrint size={18} fill="currentColor" /> För nyfikna kattägare
+          </div>
+          <h1>
+            Vad försöker
+            <br />
+            din katt{" "}
+            <em>
+              berätta?
+              <svg aria-hidden viewBox="0 0 270 18" preserveAspectRatio="none">
+                <path
+                  fill="currentColor"
+                  d="M3 13Q106 -7 232 6Q286 14 255 13Q138 3 10 17Q-5 19 3 13"
+                />
+              </svg>
+            </em>
+          </h1>
+          <p>
+            En blick, ett mjau eller en ny vana? KattKoll hjälper dig att tolka
+            din katts uttryck med AI och följa hur den mår över tid.
+          </p>
+          <div className="actions">
+            <a className="action solid" href="#analysera">
+              <Camera />
+              Analysera din katt
+            </a>
+            <a className="action" href="#dialekt">
+              <AudioLines />
+              Tolka ett mjau
+            </a>
+          </div>
+          <div className="free">
+            <Check size={17} strokeWidth={3} />3 gratis AI-analyser om dagen{" "}
+            <span>·</span> Inget konto krävs
+          </div>
         </div>
-        {user ? (
-          <button
-            disabled={analyzing || editing}
-            onClick={() => showAccount("login")}
+        <div className="portrait">
+          <img
+            fetchPriority="high"
+            src="/svea.webp"
+            width="1254"
+            height="1254"
+            alt="Svea, en långhårig sköldpaddsfärgad katt, tittar in i kameran."
+          />
+          <div aria-hidden className="bubble">
+            Mjau?
+            <Heart fill="currentColor" />
+          </div>
+          <svg
+            className="ticks"
+            aria-hidden
+            viewBox="0 0 80 74"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="6"
+            strokeLinecap="round"
           >
-            <UserRound size={17} />
-            Mitt konto
-          </button>
-        ) : (
-          <div className="flex items-center gap-1">
-            <button
-              className="!bg-transparent !border-0 !px-2"
-              disabled={analyzing || editing}
-              onClick={() => showAccount("login")}
-            >
-              Logga in
-            </button>
-            <button
-              aria-pressed="true"
-              disabled={analyzing || editing}
-              onClick={() => showAccount("signup")}
-            >
-              Skapa konto
-            </button>
+            <path d="M11 18Q24 29 38 44 M50 6L57 32 M6 56L30 62" />
+          </svg>
+        </div>
+      </div>
+      <section id="funktioner" className="tint band">
+        <div className="wrap">
+          <h2>Så funkar KattKoll</h2>
+          <div className="features">
+            {tools.map(([image, title, body, tab]) => (
+              <a key={tab} href={"#" + tab}>
+                <img
+                  src={"/" + image + ".webp"}
+                  alt=""
+                  width="110"
+                  height="110"
+                />
+                <h3>{title}</h3>
+                <p>{body}</p>
+                <ArrowRight aria-hidden size={20} />
+              </a>
+            ))}
           </div>
-        )}
-      </header>
-      <dialog
-        ref={account}
-        onClose={() => setOpen(false)}
-        aria-labelledby="account-title"
-      >
-        <h2 id="account-title">{user ? "Mitt konto" : "Välkommen"}</h2>
-        {user ? (
-          <>
-            <p>{user.email}</p>
-            {open && (
-              <details>
-                <summary>Byt lösenord</summary>
-                <AccountForm initial="change" />
-              </details>
-            )}
-            <p>
-              Dina katter synkas när sidan är aktiv. Gästprofiler stannar på
-              enheten tills du väljer att kopiera dem.
-            </p>
-            <button disabled={!ready || saving} onClick={migrate}>
-              Kopiera gästprofiler
-            </button>
-            <button
-              onClick={async () => {
-                if ((await db!.auth.signOut({ scope: "local" })).error)
-                  setLogin("Kunde inte logga ut. Försök igen.");
-              }}
-            >
-              Logga ut
-            </button>
-          </>
-        ) : (
-          <>
-            <p>
-              Som gäst sparar du på den här enheten. Ett konto låter dig följa
-              dina katter på flera enheter och dela med familjen.
-            </p>
-            {db ? (
-              open && <AccountForm initial={initial} google={google} />
-            ) : (
-              <p>
-                Konton är ännu inte aktiverade här. Du kan använda alla lokala
-                funktioner som gäst.
-              </p>
-            )}
-          </>
-        )}
-        <p role="status">{login}</p>
-        <button onClick={() => account.current?.close()}>Stäng</button>
-      </dialog>
-      <dialog ref={create}>
-        <h2>Lägg till katt</h2>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
-            const first = rows[0];
-            const reuse =
-              !user &&
-              rows.length === 1 &&
-              !Object.values(first.data.cat).some(Boolean) &&
-              !first.data.logs.length &&
-              !first.data.notes.length &&
-              !first.data.words.length;
-            const added = fresh(name.trim());
-            if (reuse) added.id = first.id;
-            if (await write([added], !reuse)) {
-              go(3);
-              setName("");
-              create.current?.close();
-            }
-          }}
-        >
-          <label>
-            Kattens namn
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={70}
-            />
-          </label>
-          <button disabled={saving || !name.trim()} className="primary my-3">
-            Skapa profil
-          </button>
-        </form>
-        {error && <p role="alert">{error}</p>}
-        <button onClick={() => create.current?.close()}>Avbryt</button>
-      </dialog>
-      {error && (
-        <p role="alert" className="sticky top-0 z-10 bg-white">
-          {error}
-        </p>
-      )}
-      {ready && (
-        <>
-          <div className="flex items-center justify-between">
-            <h3>Mina katter</h3>
-            <button
-              disabled={saving || analyzing || editing}
-              onClick={() => create.current?.showModal()}
-            >
-              <Plus size={16} />
-              Lägg till katt
-            </button>
+        </div>
+      </section>
+      <div className="wrap partner">
+        <Sponsor slot="home" />
+      </div>
+      <div className="wrap story band">
+        <section>
+          <div className="kicker">
+            <Heart size={18} /> Bakom KattKoll
           </div>
-          <div className="cats">
-            {rows.map((r) => {
-              const { cat, logs } = r.data;
-              return (
-                <button
-                  key={r.id}
-                  disabled={saving || analyzing || editing}
-                  aria-pressed={selectedRow?.id === r.id}
-                  onClick={() => {
-                    choose(r.id);
-                    if (r.owner_id !== (user?.id ?? "")) go(2);
-                    else if (r.id === selectedRow?.id) go(3);
-                  }}
-                >
-                  <img alt="" src={cat.photo || "/cat.svg"} />
-                  <span>
-                    <b>{cat.name || "Min katt"}</b>
-                    <small>
-                      {r.owner_id !== (user?.id ?? "")
-                        ? "Delad · läsläge"
-                        : logs[0]
-                          ? logs[0].pain_stress_score +
-                            "/10 · " +
-                            new Date(logs[0].id).toLocaleDateString("sv-SE", {
-                              day: "numeric",
-                              month: "short",
-                            })
-                          : "Ingen analys"}
-                    </small>
-                  </span>
-                  <ChevronRight size={14} />
-                </button>
-              );
-            })}
+          <h2>Det började med tre katter</h2>
+          <p>
+            Jag har tre katter. När någon av dem jamar undrar jag ibland om det
+            betyder ”följ med”, ”öppna dörren” eller bara ”du sitter på min
+            plats”.
+          </p>
+          <p>
+            Jag byggde KattKoll för att lära känna deras små egenheter och
+            lättare upptäcka när något förändras. Kanske lär du dig något nytt
+            om din katt också.
+          </p>
+        </section>
+        <section>
+          <h2>Lite vetenskap bakom morrhåren</h2>
+          <p>
+            Bildanalysen hämtar inspiration från Feline Grimace Scale. Skalan
+            använder fem delar av kattens ansikte och huvud för att bedöma
+            tecken på akut smärta.
+          </p>
+          <h3>Viktigt att veta</h3>
+          <p>
+            KattKoll är ett observationsstöd. AI:n kan ha fel och bedömningen är
+            inte kliniskt validerad. Kontakta alltid veterinär om du är orolig,
+            oavsett poäng.
+          </p>
+          <a className="more" href="/feline-grimace-scale">
+            Läs om skalan <ArrowRight size={17} />
+          </a>
+        </section>
+      </div>
+      <section id="kattkunskap" className="tint band">
+        <div className="wrap">
+          <h2>Kattkunskap</h2>
+          <div className="guides">
+            {articles.map(({ slug, title }) => (
+              <a key={slug} href={"/" + slug}>
+                {title}
+                <ArrowRight size={18} />
+              </a>
+            ))}
           </div>
-          {selectedRow ? (
-            <Workspace
-              key={selectedRow.id}
-              record={selectedRow}
-              tab={
-                tab === 0 && selectedRow.owner_id !== (user?.id ?? "") ? 2 : tab
-              }
-              clearWarning={() => warn("")}
-              setTab={go}
-              readOnly={selectedRow.owner_id !== (user?.id ?? "")}
-              saving={saving}
-              onEditing={setEditing}
-              onAnalyzing={setAnalyzing}
-              saveBook={(data: Book) => write([{ ...selectedRow, data }])}
-            />
-          ) : (
-            <article>
-              <h2>Vem bor hos dig?</h2>
-              <p>
-                Lägg till din första katt eller kopiera dina gästprofiler under
-                Mitt konto.
-              </p>
-            </article>
-          )}
-        </>
-      )}
-      {tab === 0 && <Guide />}
-    </main>
+        </div>
+      </section>
+      <section className="wrap band questions" id="fragor">
+        <h2>Vanliga frågor</h2>
+        {questions.map(([q, a]) => (
+          <details key={q}>
+            <summary>
+              {q}
+              <Plus size={20} />
+            </summary>
+            <p>{a}</p>
+          </details>
+        ))}
+      </section>
+      <Footer />
+    </Home>
   );
 }

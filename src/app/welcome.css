@@ -166,6 +166,7 @@
   color: #387553;
 }
 .portrait {
+  container-type: inline-size;
   position: relative;
   width: 98%;
   justify-self: center;
@@ -176,14 +177,14 @@
 }
 .bubble {
   position: absolute;
-  right: -3%;
-  top: 9%;
+  left: -3%;
+  top: 4%;
   background: #fffdfa;
   box-shadow: 0 6px 25px #3a230919;
-  transform: rotate(9deg);
+  transform: rotate(-9deg);
   border-radius: 55% 52% 50% 46%;
   font:
-    600 clamp(28px, 3vw, 42px)/1 Caveat,
+    600 min(8.5cqw, 42px)/1 Caveat,
     cursive;
   padding: 0.48em 0.62em;
   gap: 6px;
@@ -191,12 +192,12 @@
 .bubble:after {
   content: "";
   position: absolute;
-  left: 25%;
+  right: 25%;
   bottom: -14%;
   width: 23%;
   height: 28%;
   background: #fffdfa;
-  clip-path: polygon(25% 0, 100% 0, 0% 100%);
+  clip-path: polygon(0 0, 75% 0, 100% 100%);
 }
 .bubble svg {
   color: #d47350;
@@ -206,7 +207,8 @@
 .ticks {
   position: absolute;
   top: 8%;
-  left: 0;
+  right: 0;
+  transform: scaleX(-1);
   width: 13%;
   color: #d58157;
 }
@@ -495,8 +497,8 @@
     width: min(90%, 340px);
   }
   .bubble {
-    font-size: 29px;
-    right: -4%;
+    font-size: min(8.5cqw, 29px);
+    left: -4%;
   }
   .band,
   #funktioner {

@@ -113,10 +113,10 @@ export default function Page() {
         <div className="portrait">
           <img
             fetchPriority="high"
-            src="/nyfiken.webp"
+            src="/svea.webp"
             width="1254"
             height="1254"
-            alt="En nyfiken randig katt lutar huvudet på sned vid fönstret."
+            alt="Svea, en långhårig sköldpaddsfärgad katt, tittar in i kameran."
           />
           <div aria-hidden className="bubble">
             Mjau?

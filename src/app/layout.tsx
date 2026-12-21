@@ -23,14 +23,19 @@ export const metadata: Metadata = {
     siteName: "KattKoll",
     url: site.href,
     images: [
-      { url: "/nyfiken.webp", width: 1254, height: 1254, alt: "KattKoll" },
+      {
+        url: "/svea.webp",
+        width: 1254,
+        height: 1254,
+        alt: "KattKolls katt Svea",
+      },
     ],
   },
   twitter: {
     card: "summary_large_image",
     title,
     description,
-    images: ["/nyfiken.webp"],
+    images: ["/svea.webp"],
   },
   manifest: "/manifest.json",
   appleWebApp: { capable: true, title: "KattKoll" },

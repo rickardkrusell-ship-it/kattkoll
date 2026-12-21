@@ -42,13 +42,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: "KattKoll",
       locale: "sv_SE",
       type: guide ? "article" : "website",
-      images: ["/nyfiken.webp"],
+      images: ["/svea.webp"],
     },
     twitter: {
       title,
       description,
       card: "summary_large_image",
-      images: ["/nyfiken.webp"],
+      images: ["/svea.webp"],
     },
   };
 }

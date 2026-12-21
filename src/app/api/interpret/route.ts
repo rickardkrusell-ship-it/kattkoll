@@ -1,3 +1,4 @@
+import { readBody } from "../read-body";
 import { withQuota } from "../allowance";
 import { z } from "zod";
 import { generateContent } from "../gemini";
@@ -36,9 +37,9 @@ function fail(error: string, status = 502) {
   return Response.json({ error }, { status });
 }
 export async function POST(request: Request) {
-  if (Number(request.headers.get("content-length")) > 850000)
-    return fail("Klippet är för långt.", 413);
-  const parsed = input.safeParse(await request.json().catch(() => null));
+  const body = await readBody(request, 850000, "Klippet är för långt.");
+  if (body instanceof Response) return body;
+  const parsed = input.safeParse(body);
   if (!parsed.success)
     return fail("Kontrollera underlaget och försök igen.", 400);
   const key = process.env.GEMINI_API_KEY?.trim();

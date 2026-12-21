@@ -1,3 +1,8 @@
+import { Stats } from "./stats";
+import "@fontsource-variable/fraunces";
+import "@fontsource-variable/fraunces/wght-italic.css";
+import "@fontsource/caveat/latin-600.css";
+import "./welcome.css";
 import "@fontsource-variable/dm-sans";
 import "./globals.css";
 import type { Metadata } from "next";
@@ -17,9 +22,16 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "KattKoll",
     url: site.href,
-    images: [{ url: "/512.png", width: 512, height: 512, alt: "KattKoll" }],
+    images: [
+      { url: "/nyfiken.webp", width: 1254, height: 1254, alt: "KattKoll" },
+    ],
   },
-  twitter: { card: "summary", title, description, images: ["/512.png"] },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description,
+    images: ["/nyfiken.webp"],
+  },
   manifest: "/manifest.json",
   appleWebApp: { capable: true, title: "KattKoll" },
   icons: { apple: "/192.png", icon: "/192.png" },
@@ -33,7 +45,10 @@ export const viewport = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="sv">
-      <body>{children}</body>
+      <body>
+        {children}
+        {process.env.KATTKOLL_STATS === "true" && <Stats />}
+      </body>
     </html>
   );
 }

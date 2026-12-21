@@ -1,3 +1,4 @@
+import { readBody } from "../read-body";
 import { withQuota } from "../allowance";
 import { generateContent } from "../gemini";
 import { z } from "zod";
@@ -46,9 +47,9 @@ const responseSchema = {
   required: ["analysis"],
 };
 export async function POST(request: Request) {
-  if (Number(request.headers.get("content-length")) > 2300000)
-    return fail("Bilden är för stor.", 413);
-  const parsed = input.safeParse(await request.json().catch(() => null));
+  const body = await readBody(request, 2300000, "Bilden är för stor.");
+  if (body instanceof Response) return body;
+  const parsed = input.safeParse(body);
   if (!parsed.success)
     return fail("Kontrollera uppgifterna och välj en giltig JPEG-bild.", 400);
   const apiKey = process.env.GEMINI_API_KEY?.trim();

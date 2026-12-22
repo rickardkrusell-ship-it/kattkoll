@@ -15,19 +15,30 @@ export const profile = z.object({
   quirks: field,
 });
 const text = z.string().trim().min(1).max(1200);
-export const analysis = z.object({
+const observations = z.object({
+  ears: text,
+  eyes: text,
+  muzzle: text,
+  whiskers: text,
+  head_position: text,
+});
+export const areas = observations.keyof();
+const scores = z.record(areas, z.number().int().min(0).max(2));
+
+export const assessment = z.object({
   mood: text,
-  pain_stress_score: z.number().int().min(0).max(10),
-  grimace_breakdown: z.object({
-    ears: text,
-    eyes: text,
-    whiskers: text,
-    head_position: text,
-  }),
+  grimace_breakdown: observations,
+  grimace_scores: scores,
   explanation: text,
   tip: text,
 });
+export const analysis = assessment.extend({
+  pain_stress_score: z.number().int().min(0).max(10),
+});
 export const entry = analysis.extend({
+  // Older log entries have four descriptions and only a total.
+  grimace_breakdown: observations.partial({ muzzle: true }),
+  grimace_scores: scores.optional(),
   id: z.number(),
   name: field,
   context: field,

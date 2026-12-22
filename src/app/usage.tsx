@@ -1,3 +1,4 @@
+import { dailyLimit, quotaTimeZone } from "../config/ai";
 import { useEffect, useState } from "react";
 import { db } from "../books";
 type Status = { unlimited: boolean; remaining: number | null };
@@ -9,17 +10,28 @@ async function headers() {
   if (token) headers.set("Authorization", "Bearer " + token);
   return headers;
 }
-export async function aiFetch(path: string, options: RequestInit) {
+export class AnalysisError extends Error {}
+
+export async function requestAnalysis(
+  path: "/api/analyze-image" | "/api/interpret",
+  body: object,
+) {
   const auth = await headers();
   auth.set("Content-Type", "application/json");
-  const result = await fetch(path, { ...options, headers: auth });
-  const status = await result
-    .clone()
-    .json()
-    .catch(() => null);
-  window.dispatchEvent(new CustomEvent("kattkoll:usage", { detail: status }));
+  const response = await fetch(path, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => null);
+  const detail = { unlimited: result?.unlimited, remaining: result?.remaining };
+  window.dispatchEvent(new CustomEvent("kattkoll:usage", { detail }));
+  if (!response.ok && typeof result?.error === "string")
+    throw new AnalysisError(result.error);
+  if (!response.ok || !result) throw Error();
   return result;
 }
+
 export function Usage() {
   const [quota, set] = useState<Status | null>();
   useEffect(() => {
@@ -44,13 +56,11 @@ export function Usage() {
         set(value);
       } else refresh();
     }
-    let day = new Date().toLocaleDateString("sv-SE", {
-      timeZone: "Europe/Stockholm",
-    });
+    const today = () =>
+      new Date().toLocaleDateString("sv-SE", { timeZone: quotaTimeZone });
+    let day = today();
     const timer = setInterval(() => {
-      const next = new Date().toLocaleDateString("sv-SE", {
-        timeZone: "Europe/Stockholm",
-      });
+      const next = today();
       if (next !== day) {
         day = next;
         refresh();
@@ -74,7 +84,7 @@ export function Usage() {
           ? "Dagsgränsen kunde inte hämtas."
           : quota.unlimited
             ? "Obegränsade analyser"
-            : quota.remaining + " av 3 gratis analyser kvar idag"}
+            : `${quota.remaining} av ${dailyLimit} gratis analyser kvar idag`}
     </p>
   );
 }

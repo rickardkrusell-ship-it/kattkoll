@@ -7,6 +7,7 @@ import {
   Plus,
   PawPrint,
 } from "lucide-react";
+import { dailyLimit } from "../config/ai";
 import Home from "./dashboard";
 import { Footer } from "./brand";
 import { Sponsor } from "./sponsor";
@@ -41,7 +42,7 @@ const tools = [
 const questions = [
   [
     "Är KattKoll gratis?",
-    "Ja. Du har tre AI-försök per dag för bilder, ljud och jämförelser tillsammans. Gränsen fylls på vid svensk midnatt. Som gäst delar du gränsen med andra på samma IP-adress. Du kan alltid skriva i loggboken och ordboken.",
+    `Ja. Du har ${dailyLimit} AI-försök per dag för bilder, ljud och jämförelser tillsammans. Gränsen fylls på vid svensk midnatt. Som gäst delar du gränsen med andra på samma IP-adress. Du kan alltid skriva i loggboken och ordboken.`,
   ],
   [
     "Behöver jag skapa ett konto?",
@@ -106,8 +107,9 @@ export default function Page() {
             </a>
           </div>
           <div className="free">
-            <Check size={17} strokeWidth={3} />3 gratis AI-analyser om dagen{" "}
-            <span>·</span> Inget konto krävs
+            <Check size={17} strokeWidth={3} />
+            {dailyLimit} gratis AI-analyser om dagen <span>·</span> Inget konto
+            krävs
           </div>
         </div>
         <div className="portrait">

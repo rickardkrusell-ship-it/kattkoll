@@ -1,20 +1,38 @@
 # KattKoll
 
-Använd Node.js 22 eller 24. Kör `npm ci`, kopiera `.env.local.example` till `.env.local` och ange GEMINI_API_KEY där. Starta med `npm run dev` och öppna http://localhost:3000. Verifiera med `npm run build` och kör produktionen med `npm start`.
+KattKoll är en svensk webbapp med Next.js, TypeScript och Tailwind. Gäster sparar på enheten. Inloggade använder Supabase. Alla AI-anrop går genom servern.
 
-Bilden skalas till högst 1024 px och skickas som JPEG tillsammans med profil och sammanhang via servern till Google Gemini (i första hand gemini-2.5-flash). Analysbilder sparas inte i loggboken. AI-bedömningen är osäker och ersätter inte veterinärvård.
+## Kör lokalt
 
-Manifest och ikoner ingår. Använd HTTPS på mobil. Analysen kräver nätverk. Aktivera dagsgränsen enligt instruktionerna nedan före driftsättning.
+1. Använd Node.js 22 eller 24. Kör `npm ci` och `npm run dev`. Öppna <http://localhost:3000>. Startsidan och gästlägets manuella funktioner fungerar utan hemliga nycklar.
+2. För riktig AI-analys, kopiera `.env.local.example` till `.env.local` och ange `GEMINI_API_KEY`. Följ anvisningarna nedan för Supabase och dagsgränsen. Använd ett separat testprojekt för inloggning och synkning. Utan egna Supabase-inställningar används KattKolls publika projektadress även lokalt.
+3. Kör `npm test` och `npm run build`. Testerna använder lokal PostgreSQL via PGlite och simulerade API-svar. Inga riktiga kattbilder eller betalda AI-anrop behövs. Starta det färdiga bygget med `npm start`. Kamera och mikrofon på mobil behöver HTTPS.
 
+## Hitta rätt fil
 
-Vid HTTP 404 kontrollerar servern Googles modellista för samma nyckel. Om en kompatibel modell stöder generateContent görs högst ett nytt analysförsök med gemini-3.5-flash-lite eller i andra hand gemini-3.1-flash-lite. Modellernas priser och kvoter kan skilja sig. Ingen extra miljövariabel behövs.
+| Jag vill ändra | Börja här |
+| --- | --- |
+| Startsidan och guiderna | `src/app/page.tsx`, `src/app/welcome.css`, `src/config/articles.ts` |
+| Annonser, domän och kontakt | `src/config/sponsors.ts`, `src/config/site.ts` |
+| Inloggning, kattval och synkning | `src/app/account-form.tsx`, `src/app/dashboard.tsx`, `src/app/use-books.ts` |
+| Profil och läsbehörighet | `src/app/profile.tsx`, `src/app/family.tsx`, `supabase/family.sql` |
+| Bildanalys och resultat | `src/app/workspace.tsx`, `src/app/analysis-card.tsx`, `src/model.ts` |
+| Ljud och loggbok | `src/app/dialect.tsx`, `src/app/journal.tsx` |
+| Modell och daglig kvot | `src/config/ai.ts`, `src/app/api/allowance.ts`, `supabase/quota.sql` |
+| Instruktioner till Gemini | `src/app/api/prompts.ts` |
+
+## Så fungerar analysen
+
+Webbläsaren skalar bilden till högst 1024 px och kodar den som JPEG. `src/app/usage.tsx` skickar underlaget till `/api/analyze-image` eller `/api/interpret` och uppdaterar räknaren. Servern kontrollerar underlaget och dagsgränsen före anropet till Gemini. Vid HTTP 404 kontrollerar servern Googles modellista och gör högst ett nytt försök med en tillåten reservmodell. Priser och modellkvoter kan skilja sig.
+
+Gemini måste godkänna bildkvaliteten och ange fem delpoäng mellan 0 och 2. Servern summerar dem. Samma kort visar nya resultat och tidigare journalposter. Äldre poster utan delpoäng behåller sina sparade värden. Analysbilden sparas inte i loggboken. Kodtesterna mäter inte medicinsk träffsäkerhet. Vid oro för en katt ska du kontakta veterinär.
 
 ## Konton och synkronisering
 
 1. För ett nytt projekt, skapa ett Supabase-projekt i valfri region. Kör [supabase/family.sql](supabase/family.sql) en gång i SQL Editor. Det är en fristående migrering. Den tidigare schema.sql är ett separat utkast och används inte av appen.
 2. Ange https://kattkoll.vercel.app som Site URL i Authentication → URL Configuration. Lägg till http://localhost:3000 för lokal utveckling. Aktivera e-post med bekräftelse och anpassa mallarna för Magic Link och Confirm signup till svenska. Behåll länken `{{ .ConfirmationURL }}`. Konfigurera egen SMTP för mejl till externa användare.
 3. Google-knappen visas när Google är aktiverat. Aktivera vid behov Google i Authentication → Providers. Ange Supabases callback-adress som tillåten omdirigering för OAuth-klienten i Google Cloud. Lägg klient-id och hemlighet i Supabase.
-4. KattKolls publika Supabase-adress och publishable-nyckel finns i src/books.ts. Klienten behöver inga extra Vercel-variabler. För ett annat projekt, ange både NEXT_PUBLIC_SUPABASE_URL och NEXT_PUBLIC_SUPABASE_ANON_KEY (publik publishable- eller anon-nyckel) i Vercel för Production och bygg om. Använd aldrig service_role i klienten. Behåll GEMINI_API_KEY på servern.
+4. KattKolls publika Supabase-adress och publishable-nyckel finns i `src/config/supabase.ts`. Klienten behöver inga extra Vercel-variabler. För ett annat projekt, ange både NEXT_PUBLIC_SUPABASE_URL och NEXT_PUBLIC_SUPABASE_ANON_KEY (publik publishable- eller anon-nyckel) i Vercel för Production och bygg om. Använd aldrig service_role i klienten. Behåll GEMINI_API_KEY på servern.
 5. Kontrollera inloggning, synk på två enheter och delning med ett andra bekräftat konto. Läsning uppdateras när sidan blir synlig och var 45:e sekund på aktiv sida. En redan läst kopia kan inte återkallas.
 
 Varje katt har en versionskontrollerad journal i cat_books med profilbild, uppgifter, analyser, observationer och ordbok. Gränsen är 4 MB JSON per katt. Vid skrivkonflikt behöver användaren ladda om. Ägaren delar hela journalen under Profil med ett befintligt konto. Familjemedlemmar får läsbehörighet via cat_readers och RLS.
@@ -35,6 +53,8 @@ Kör `npm test` för att verifiera läsbehörigheter, skydd mot vidare delning o
 4. Publicera om. Testa räknaren som gäst och sedan med ett ägarkonto. Saknas databaskoppling till kvoten stoppas begränsade anrop med HTTP 503 innan något skickas till Gemini.
 
 Bild, ljud och trendjämförelse delar tre försök per svensk kalenderdag. En plats tas före Gemini-anropet även om Gemini senare ger fel eller avstår. Modellbyte efter 404 inom samma försök kostar ingen extra plats. Status på /api/quota kostar ingen plats. Inloggade räknas per konto, gäster per IP på Vercel. Lokalt delar gäster samma kvot. Databasen får bara ett HMAC-värde, datum och antal. Äldre rader städas vid nästa kvotuttag. Nyckelrotation ändrar HMAC och därmed räknare.
+
+**Vid ändring av kvoten** behöver `dailyLimit` i `src/config/ai.ts` matcha databasens gräns. Uppdatera även villkoren i `supabase/quota.sql` och testfallen i `tests/quota.ts`. För en befintlig databas måste även tabellens kontrollvillkor ändras med en migrering. `create table if not exists` ändrar inte befintliga villkor.
 
 Detta är ingen global utgiftsgräns. Flera nätverk eller konton ger separata kvoter. Sätt även projektkvoter hos Google och skydda äldre Vercel-deployments innan du delar länken brett.
 

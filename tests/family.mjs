@@ -12,6 +12,9 @@ const login = (n) =>
   pg.exec("set role authenticated;set test.uid='" + id(n) + "'");
 const query = async (sql) => (await pg.query(sql)).rows;
 const list = () => query("select id from cat_books");
+await pg.exec("set role anon");
+await assert.rejects(list(), /permission denied/);
+await pg.exec("reset role");
 await login(1);
 await pg.exec(
   `insert into cat_books(id,data) values ('${id(4)}','{}'),('${id(5)}','{}')`,
@@ -27,6 +30,14 @@ assert.equal(
   0,
 );
 assert(!(await share(3)));
+await assert.rejects(
+  pg.query(`insert into cat_books(owner_id,data) values ('${id(1)}','{}')`),
+  /row-level security/,
+);
+await assert.rejects(
+  pg.query(`update cat_books set owner_id='${id(2)}'`),
+  /permission denied/,
+);
 await login(3);
 assert.equal((await list()).length, 0);
 await login(1);

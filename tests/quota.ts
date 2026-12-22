@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import assert from "node:assert/strict";
+import { dailyLimit, primaryModel } from "../src/config/ai";
 import { POST as image } from "../src/app/api/analyze-image/route";
 import { POST as interpret } from "../src/app/api/interpret/route";
 import { GET as status } from "../src/app/api/quota/route";
@@ -58,6 +59,8 @@ async function test() {
       return Response.json(r.rows[0].value);
     }
     assert(endpoint.startsWith("https://generativelanguage.googleapis.com/"));
+    assert(endpoint.endsWith("/" + primaryModel + ":generateContent"));
+    assert.equal(options?.redirect, "error");
     calls++;
     const analysis = {
       mood: "Lugn",
@@ -110,7 +113,7 @@ async function test() {
     scores: [1, 2].map((score) => ({ date: "2026-01-01", score, context: "" })),
   };
   assert.equal((await image(request("", {}))).status, 400);
-  assert.equal((await (await status(request())).json()).remaining, 3);
+  assert.equal((await (await status(request())).json()).remaining, dailyLimit);
   const result = await (await image(request("", pic))).json();
   assert.equal(result.remaining, 2);
   assert.equal(result.pain_stress_score, 4);

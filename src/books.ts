@@ -54,6 +54,20 @@ export const row = z.object({
   data: book,
 });
 export type Row = z.infer<typeof row>;
+export type BookProps = {
+  record: Row;
+  readOnly: boolean;
+  saving: boolean;
+  saveBook: (book: Book) => Promise<boolean>;
+};
+export function hasContent({ cat, logs, notes, words }: Book) {
+  return (
+    Object.values(cat).some(Boolean) ||
+    logs.length > 0 ||
+    notes.length > 0 ||
+    words.length > 0
+  );
+}
 export function fresh(name = ""): Row {
   return {
     id: crypto.randomUUID(),

@@ -30,6 +30,8 @@ async function test() {
   });
   let calls = 0,
     checks = 0;
+  let quality = "ok";
+  const scores = { ears: 0, eyes: 2, muzzle: 1, whiskers: 1, head_position: 0 };
   global.fetch = async (url, options) => {
     const endpoint = String(url);
     if (endpoint.endsWith("/auth/v1/user")) {
@@ -59,10 +61,12 @@ async function test() {
     calls++;
     const analysis = {
       mood: "Lugn",
-      pain_stress_score: 1,
+      pain_stress_score: 10, // Ignore any total supplied by the model.
+      grimace_scores: scores,
       grimace_breakdown: {
         ears: "A",
         eyes: "B",
+        muzzle: "E",
         whiskers: "C",
         head_position: "D",
       },
@@ -70,6 +74,7 @@ async function test() {
       tip: "Test",
     };
     const text = JSON.stringify({
+      quality,
       analysis,
       audible: true,
       sound: "Mjau",
@@ -106,7 +111,10 @@ async function test() {
   };
   assert.equal((await image(request("", {}))).status, 400);
   assert.equal((await (await status(request())).json()).remaining, 3);
-  assert.equal((await (await image(request("", pic))).json()).remaining, 2);
+  const result = await (await image(request("", pic))).json();
+  assert.equal(result.remaining, 2);
+  assert.equal(result.pain_stress_score, 4);
+  assert.deepEqual(result.grimace_scores, scores);
   assert.equal(
     (await (await interpret(request("", sound))).json()).remaining,
     1,
@@ -157,6 +165,14 @@ async function test() {
   delete process.env.SUPABASE_SECRET_KEY;
   assert.equal((await image(request("", pic))).status, 503);
   assert.equal(calls, 8);
+  for (quality of ["sleeping", "multiple", "unclear"]) {
+    const rejected = await image(request("owner", pic));
+    assert.equal(rejected.status, 422);
+    assert.equal((await rejected.json()).pain_stress_score, undefined);
+  }
+  quality = "ok";
+  scores.muzzle = 3;
+  assert.equal((await image(request("owner", pic))).status, 502);
   await pg.close();
   console.log("Quota checks passed");
 }

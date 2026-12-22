@@ -19,7 +19,7 @@ import {
   Volleyball,
   CircleHelp,
 } from "lucide-react";
-import { contexts, analysis, type Entry } from "../model";
+import { areas, contexts, analysis, type Entry } from "../model";
 import { Journal, Family, Dialect, type Props } from "./journal";
 import { Usage, aiFetch } from "./usage";
 import { Sponsor } from "./sponsor";
@@ -41,6 +41,7 @@ const fields = {
 const labels = {
   ears: "Öron",
   eyes: "Ögon",
+  muzzle: "Nosparti",
   whiskers: "Morrhår",
   head_position: "Huvudposition",
 };
@@ -212,7 +213,7 @@ export default function Workspace(
     return (
       <article className="space-y-4 scroll-mt-3">
         <h2>{item.mood}</h2>
-        <strong>Tecken på smärta eller stress · {score}/10</strong>
+        <strong>AI:s observationspoäng · {score}/10</strong>
         <div className="flex gap-1 mt-2">
           {Array.from({ length: 10 }, (_, i) => (
             <span
@@ -229,12 +230,30 @@ export default function Workspace(
           ))}
         </div>
         <p>{item.explanation}</p>
-        <h3>Feline Grimace Scale</h3>
-        {(Object.keys(labels) as Array<keyof typeof labels>).map((key) => (
-          <p key={key}>
-            <b>{labels[key]}</b> · {item.grimace_breakdown[key]}
-          </p>
-        ))}
+        <h3>Inspirerad av Feline Grimace Scale</h3>
+        <dl className="divide-y divide-stone-100">
+          {areas.options.map(
+            (key) =>
+              item.grimace_breakdown[key] && (
+                <div className="py-2" key={key}>
+                  <dt className="flex items-center justify-between gap-2 font-semibold">
+                    {labels[key]}
+                    {item.grimace_scores && (
+                      <span className="tabular-nums">
+                        {item.grimace_scores[key]}/2
+                      </span>
+                    )}
+                  </dt>
+                  <dd className="text-sm text-[#43594e]">
+                    {item.grimace_breakdown[key]}
+                  </dd>
+                </div>
+              ),
+          )}
+        </dl>
+        <p className="text-sm">
+          Även vid låg poäng kan katten ha ont. Kontakta veterinär vid oro.
+        </p>
         <p className="bg-[#ebf2e9] p-4 rounded-2xl">{item.tip}</p>
         <div className="flex gap-2 flex-wrap">
           {[true, false].map((value) => (
@@ -309,6 +328,11 @@ export default function Workspace(
           på fem områden i kattens ansikte: öron, ögon, nosparti, morrhår och
           huvudposition.
         </p>
+        <p>
+          KattKoll summerar fem delpoäng. 0 betyder avslappnat uttryck, 1 en
+          måttlig förändring och 2 en tydlig förändring. Om AI:n inte kan bedöma
+          alla fem delar får du ingen poäng. Skalan mäter inte stress.
+        </p>
         <p className="bg-[#e6eee5] rounded-2xl p-4">
           AI-analysen är ett observationsstöd och inte kliniskt validerad.
           Poängen kan påverkas av ljus, vinkel, pälsfärg eller om katten sover.
@@ -365,7 +389,8 @@ export default function Workspace(
                 {image ? "Byt bild" : "Ta eller välj bild"}
               </span>
               <small className="mt-2">
-                Se till att ansiktet och skuldrorna syns.
+                Fotografera en vaken katt framifrån i bra ljus. Få med öron,
+                ansikte och skuldror.
               </small>
             </label>
             <section>

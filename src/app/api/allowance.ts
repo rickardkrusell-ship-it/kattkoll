@@ -1,11 +1,12 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { z } from "zod";
+import { dailyLimit } from "../../config/ai";
 import { url, key } from "../../config/supabase";
 
 const allowance = z.object({
   accepted: z.boolean(),
-  remaining: z.number().int().min(0).max(3),
+  remaining: z.number().int().min(0).max(dailyLimit),
   day: z.string(),
 });
 const account = z.object({
@@ -90,8 +91,7 @@ export async function withQuota(
     return json(
       {
         ...status,
-        error:
-          "Du har använt dina 3 gratis AI-analyser för idag. Välkommen tillbaka imorgon!",
+        error: `Du har använt dina ${dailyLimit} gratis AI-analyser för idag. Välkommen tillbaka imorgon!`,
       },
       429,
     );

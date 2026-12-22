@@ -1,114 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { db, today, type Book, type Row } from "../books";
-import { aiFetch } from "./usage";
-import { wav } from "./audio";
-import { Mic, Square, Sparkles } from "lucide-react";
-export type Props = {
-  record: Row;
-  readOnly: boolean;
-  saving: boolean;
-  saveBook: (book: Book) => Promise<boolean>;
-};
-async function interpret(body: object) {
-  const response = await aiFetch("/api/interpret", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const payload = await response.json();
-  if (!response.ok) throw Error(payload.error);
-  return payload;
-}
-export function Family({ record }: Props) {
-  const [people, set] = useState<{ email: string; reader_id: string }[]>([]),
-    [message, notify] = useState("");
-  async function refresh() {
-    const { data, error } = await db!
-      .from("cat_readers")
-      .select("email,reader_id")
-      .eq("cat_id", record.id);
-    if (error) notify("Kunde inte läsa delningar.");
-    else set(data);
-  }
-  useEffect(() => {
-    if (record.owner_id) refresh();
-  }, [record.id]);
-  return (
-    <article className="space-y-3">
-      <h2>Familjedelning</h2>
-      {!record.owner_id ? (
-        <p>Logga in och kopiera gästprofilen för att dela den.</p>
-      ) : (
-        <>
-          <p>
-            Personen måste redan ha loggat in med en bekräftad e-postadress. Du
-            delar hela profilen, även mediciner, loggbok och ordbok, med
-            läsbehörighet. Inget mejl skickas.
-          </p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              const recipient = String(new FormData(form).get("email")).trim();
-              if (
-                !confirm(
-                  "Ge " +
-                    recipient +
-                    " läsbehörighet till hela profilen för " +
-                    record.data.cat.name +
-                    "?",
-                )
-              )
-                return;
-              const { data, error } = await db!.rpc("share_cat", {
-                book_id: record.id,
-                recipient,
-              });
-              if (error || !data)
-                notify(
-                  "Kunde inte dela. Kontrollera adressen och befintliga delningar.",
-                );
-              else {
-                form.reset();
-                notify("Delningen är aktiv.");
-                refresh();
-              }
-            }}
-          >
-            <label>
-              Familjemedlemmens e-post
-              <input type="email" name="email" required />
-            </label>
-            <button className="mt-2">Dela med familjen</button>
-          </form>
-          {people.map((person) => (
-            <div key={person.reader_id}>
-              {person.email}
-              <button
-                onClick={async () => {
-                  const { error } = await db!
-                    .from("cat_readers")
-                    .delete()
-                    .eq("cat_id", record.id)
-                    .eq("reader_id", person.reader_id);
-                  notify(
-                    error
-                      ? "Kunde inte avsluta delningen."
-                      : "Delningen är avslutad.",
-                  );
-                  refresh();
-                }}
-              >
-                Sluta dela
-              </button>
-            </div>
-          ))}
-          <p role="status">{message}</p>
-        </>
-      )}
-    </article>
-  );
-}
+import { useEffect, useState } from "react";
+import { Sponsor } from "./sponsor";
+import { AnalysisCard } from "./analysis-card";
+import { Sparkles } from "lucide-react";
+import { today, type BookProps } from "../books";
+import { AnalysisError, requestAnalysis } from "./usage";
+
 function Chart({
   items,
   unit,
@@ -167,7 +63,11 @@ function Chart({
     </article>
   );
 }
-export function Journal({ record, readOnly, saving, saveBook }: Props) {
+export function Journal({
+  children,
+  ...props
+}: BookProps & { children: React.ReactNode }) {
+  const { record, readOnly, saving, saveBook } = props;
   const data = record.data;
   const [kind, set] = useState("Vikt"),
     [summary, show] = useState(""),
@@ -290,19 +190,15 @@ export function Journal({ record, readOnly, saving, saveBook }: Props) {
                   onClick={async () => {
                     wait(true);
                     try {
-                      show(
-                        (
-                          await interpret({
-                            mode: "trend",
-                            scores: scores.slice(-10),
-                            weights: weights.slice(-10),
-                          })
-                        ).summary,
-                      );
+                      const result = await requestAnalysis("/api/interpret", {
+                        mode: "trend",
+                        scores: scores.slice(-10),
+                        weights: weights.slice(-10),
+                      });
+                      show(result.summary);
                     } catch (e) {
                       show(
-                        e instanceof Error &&
-                          e.message.startsWith("Du har använt")
+                        e instanceof AnalysisError
                           ? e.message
                           : "Kunde inte jämföra just nu. Försök igen.",
                       );
@@ -332,214 +228,25 @@ export function Journal({ record, readOnly, saving, saveBook }: Props) {
         </article>
       ))}
       <h2 className="mt-7">Bildanalyser</h2>
-    </>
-  );
-}
-export function Dialect({ record, readOnly, saving, saveBook }: Props) {
-  const data = record.data;
-  const [sound, setSound] = useState(""),
-    [meaning, setMeaning] = useState(""),
-    [context, setContext] = useState(""),
-    [error, warn] = useState("");
-  const [clip, setClip] = useState<Blob>(),
-    [url, preview] = useState(""),
-    [recording, setRecording] = useState(false),
-    [busy, wait] = useState(false);
-  const recorder = useRef<MediaRecorder | null>(null),
-    alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      recorder.current?.stream.getTracks().forEach((t) => t.stop());
-    };
-  }, []);
-  useEffect(() => {
-    const src = clip ? URL.createObjectURL(clip) : "";
-    preview(src);
-    return () => URL.revokeObjectURL(src);
-  }, [clip]);
-  async function start() {
-    warn("");
-    wait(true);
-    let stream: MediaStream | undefined;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!alive.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      const rec = new MediaRecorder(stream);
-      recorder.current = rec;
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => chunks.push(e.data);
-      rec.onstop = () => {
-        rec.stream.getTracks().forEach((t) => t.stop());
-        setRecording(false);
-        setClip(new Blob(chunks, { type: rec.mimeType }));
-      };
-      rec.start();
-      setRecording(true);
-      setClip(undefined);
-      setTimeout(() => {
-        if (rec.state === "recording") rec.stop();
-      }, 15000);
-    } catch {
-      stream?.getTracks().forEach((t) => t.stop());
-      warn("Kunde inte spela in. Tillåt mikrofonen eller välj en ljudfil.");
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <>
-      {!readOnly && (
-        <article className="space-y-4">
-          <h2>Vad betyder ljudet?</h2>
-          <p>
-            Spela in upp till 15 sekunder eller skriv in ljudet själv. Undvik
-            att spela in samtal.
-          </p>
-          <button
-            disabled={busy}
-            onClick={() => (recording ? recorder.current?.stop() : start())}
-          >
-            {recording ? (
-              <>
-                <Square size={16} />
-                Stoppa inspelning
-              </>
-            ) : (
-              <>
-                <Mic size={16} />
-                Spela in mjau
-              </>
-            )}
-          </button>
-          <fieldset
-            disabled={busy || recording || saving}
-            className="grid gap-3"
-          >
-            <label className="cursor-pointer underline">
-              Välj ljudfil
-              <input
-                className="sr-only"
-                type="file"
-                accept="audio/*"
-                onChange={(e) => {
-                  setClip(e.target.files?.[0]);
-                  e.target.value = "";
-                  warn("");
-                }}
-              />
-            </label>
-            {url && <audio controls src={url} />}
-            <label>
-              Situation
-              <input
-                maxLength={500}
-                value={context}
-                onChange={(e) => setContext(e.target.value)}
-                placeholder="Vid dörren före frukost"
-              />
-            </label>
-            {clip && (
-              <>
-                <small>
-                  Vid tolkning skickas klippet, situationen och de åtta senaste
-                  orden till Google Gemini. Förslaget är en gissning. Bara text
-                  sparas i ordboken.
-                </small>
-                <button
-                  onClick={async () => {
-                    wait(true);
-                    warn("");
-                    try {
-                      const audio = await wav(clip).catch(() => {
-                        throw Error(
-                          "Välj ett spelbart ljudklipp på högst 15 sekunder.",
-                        );
-                      });
-                      const result = await interpret({
-                        mode: "sound",
-                        audio,
-                        context,
-                        dictionary: data.words.slice(0, 8),
-                      });
-                      setSound(result.sound);
-                      setMeaning(result.meaning);
-                    } catch (e) {
-                      warn(
-                        e instanceof Error &&
-                          /^(Du har använt|Gemini|Inget|Välj|Tolkningen|Analysgränsen)/.test(
-                            e.message,
-                          )
-                          ? e.message
-                          : "Kunde inte tolka ljudet. Prova igen.",
-                      );
-                    } finally {
-                      wait(false);
-                    }
-                  }}
-                >
-                  {busy ? "Tolkar…" : "Tolka ljud med AI"}
-                </button>
-              </>
-            )}
-            <label>
-              Ljud
-              <input
-                maxLength={500}
-                value={sound}
-                onChange={(e) => setSound(e.target.value)}
-                placeholder="Två korta mjau"
-              />
-            </label>
-            <label>
-              Min tolkning
-              <textarea
-                maxLength={500}
-                value={meaning}
-                onChange={(e) => setMeaning(e.target.value)}
-              />
-            </label>
-            <button
-              className="primary"
-              disabled={!sound.trim() || !meaning.trim()}
-              onClick={async () => {
-                if (
-                  await saveBook({
-                    ...data,
-                    words: [
-                      { sound, meaning, context, date: today() },
-                      ...data.words,
-                    ],
-                  })
-                ) {
-                  setSound("");
-                  setMeaning("");
-                  setContext("");
-                  setClip(undefined);
-                  warn("");
-                }
-              }}
-            >
-              Spara i ordboken
-            </button>
-          </fieldset>
-          {error && <p role="alert">{error}</p>}
-        </article>
+      {!data.logs.length && (
+        <article>Din första analys visas här när den är klar.</article>
       )}
-      <h2 className="mt-7">Ordbok · {data.words.length}</h2>
-      {data.words.map((word, i) => (
-        <article key={i}>
-          <small>
-            {word.date} · {word.context}
-          </small>
-          <h3>{word.sound}</h3>
-          <p>{word.meaning}</p>
-        </article>
+      {data.logs.map((item) => (
+        <details key={item.id}>
+          <summary>
+            {item.name || "Min katt"} ·{" "}
+            {new Date(item.id).toLocaleString("sv-SE")} ·{" "}
+            {item.pain_stress_score}/10
+          </summary>
+          <p>
+            {item.context} {item.note}
+          </p>
+          <AnalysisCard {...props} item={item}>
+            {children}
+          </AnalysisCard>
+        </details>
       ))}
+      <Sponsor slot="journal" />
     </>
   );
 }

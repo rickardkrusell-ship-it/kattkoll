@@ -5,8 +5,15 @@
 - Ange ett offentligt namn eller företagsnamn i `KATTKOLL_OPERATOR` och en fungerande e-postadress i `KATTKOLL_CONTACT_EMAIL` när de finns. Båda läses vid bygget. Lämna dem tomma tills dess. Då visas ingen påhittad avsändare eller mejllänk.
 - Granska `/integritet`, `/villkor` och `/kontakt`. Integritetstexten är ett utkast. Komplettera med verkliga rättsliga grunder, lagringstider, mottagare, eventuella tredjelandsöverföringar och rutiner för registerutdrag och radering. Kontrollera avtal och datahantering för den aktuella nivån hos Google, Supabase och Vercel. Säkerställ särskilt att Gemini-villkoren tillåter användningen för svenska besökare. Låt även en veterinär granska texter om smärta.
 - Verifiera registrering, bekräftelsemejl, inloggning och återställning med ett testkonto. Prova kamera, mikrofon och delning på iPhone och Android. Kontrollera ett fjärde AI-försök i gästläge och ett bekräftat ägarkonto. Prova utan att skicka personuppgifter.
-- Granska projektets förbrukning och modellkvoter i Google AI Studio. Sätt projektgränser där det går och aktivera kostnadsvarningar om fakturering är påslagen. Varningar stoppar inte utgifter. Tre försök per IP eller konto ger inget totalt kostnadstak. Begränsa trafik till API-rutterna i Vercel om det behövs. Skydda gamla driftsättningar.
 - Kontrollera att driftplanen medger kommersiell användning innan du säljer annonser. Byt ut exempel i `src/config/sponsors.ts` först efter överenskommelse. Behåll annonsmärkningen. Använd inga uppgifter om enskilda katter som målgruppsfilter.
+
+## Kontrollera kostnader och behörigheter
+
+- **Räkna med flera nätverk och konton.** Vid 1 000 separata gäst-IP-adresser som använder alla tre försök blir det 3 000 försök under en svensk kalenderdag. Inloggade har separata kvoter. Bekräftade ägarkonton på undantagslistan saknar appgräns. Ett försök kan kosta olika mycket beroende på modell, indata och svar.
+- **Kontrollera det faktiska Google-projektet.** Öppna [Google AI Studio](https://aistudio.google.com/) för projektet som äger produktionsnyckeln. Kontrollera användning, faktureringsnivå och projektkvoter för både huvudmodellen och reservmodellerna i `src/config/ai.ts`. Sänk gränser där det går. Kontrollera kostnaden efter en liten testgrupp före bred spridning. En budgetvarning stoppar inte utgifter.
+- **Vid oväntad trafik** kan du begränsa POST till `/api/analyze-image` och `/api/interpret` i Vercels brandvägg. Skydda även äldre driftsättningar. Om AI behöver stoppas helt, inaktivera KattKolls separata nyckel hos Google. En ändring av en Vercel-variabel kräver ny driftsättning och påverkar inte äldre byggen.
+- **Kontrollera produktionsbehörigheterna.** Jämför aktiva RLS-regler med `supabase/family.sql` och `supabase/quota.sql`, samt `supabase/stats.sql` om statistik används. Testa med två egna konton att en läsare bara ser den delade katten och att den försvinner efter återkallad delning och omladdning. Kör aldrig om tabellskripten för att kontrollera en befintlig installation.
+- **Håll servernycklar privata.** Kontrollera vilka som har tillgång till driftsmiljön och att ägarlistan bara innehåller dina bekräftade adresser. Använd separata testnycklar vid förhandsbyggen. RLS skyddar inte mot felaktig användning av Supabases hemliga servernyckel.
 
 ## Frivillig statistik
 

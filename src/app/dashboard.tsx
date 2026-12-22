@@ -1,21 +1,13 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import {
-  googleEnabled,
-  db,
-  guests,
-  row,
-  storage,
-  fresh,
-  type Row,
-  type Book,
-} from "../books";
+import { googleEnabled, db, guests, fresh, hasContent } from "../books";
 import { UserRound, Plus, ChevronRight } from "lucide-react";
 import AccountForm from "./account-form";
 import { Guide } from "./guide";
 import Workspace from "./workspace";
 import type { User } from "@supabase/supabase-js";
 
+import { useBooks } from "./use-books";
 import { Brand } from "./brand";
 
 const tabs = ["analysera", "dialekt", "loggbok", "profil"];
@@ -81,12 +73,10 @@ function Dashboard({
     history.replaceState(history.state, "", "#" + tabs[index]);
     setSection(tabs[index]);
   }
-  const [rows, setRows] = useState<Row[]>([]),
-    [selected, choose] = useState(""),
-    [ready, setReady] = useState(false);
-  const [error, warn] = useState(""),
-    [saving, lock] = useState(false),
-    [tab, go] = useState(0);
+  const [tab, go] = useState(0);
+  const { rows, selectedRow, choose, ready, error, warn, saving, write } =
+    useBooks(user, !welcome);
+  const readOnly = selectedRow?.owner_id !== (user?.id ?? "");
   const [editing, setEditing] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [login, setLogin] = useState(""),
@@ -94,107 +84,6 @@ function Dashboard({
   const [google, setGoogle] = useState(false);
   const account = useRef<HTMLDialogElement>(null),
     create = useRef<HTMLDialogElement>(null);
-  const epoch = useRef(0),
-    writing = useRef(false);
-  const selectedRow = rows.find((r) => r.id === selected) ?? rows[0];
-  useEffect(() => {
-    if (welcome || user === undefined) return;
-    let alive = true;
-    async function refresh() {
-      if (writing.current || document.hidden) return;
-      const token = ++epoch.current;
-      try {
-        let list: Row[];
-        if (user && db) {
-          const { data, error } = await db
-            .from("cat_books")
-            .select("*")
-            .order("id");
-          if (error) throw error;
-          list = data.flatMap((item) => {
-            const parsed = row.safeParse(item);
-            if (parsed.success) return [parsed.data];
-            if (item.owner_id === user.id) throw Error();
-            return [];
-          });
-        } else list = guests();
-        if (!alive || epoch.current !== token) return;
-        setRows(list);
-        setReady(true);
-        choose((id) =>
-          list.some((r) => r.id === id) ? id : (list[0]?.id ?? ""),
-        );
-      } catch {
-        if (alive)
-          warn(
-            "Kunde inte läsa profilerna. Kontrollera anslutningen och lagringen och ladda om sidan.",
-          );
-      }
-    }
-    refresh();
-    const timer = user ? setInterval(refresh, 45000) : undefined;
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("storage", refresh);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("storage", refresh);
-    };
-  }, [user, welcome]);
-  async function write(next: Row[], insert = false) {
-    if (writing.current) return false;
-    writing.current = true;
-    epoch.current++;
-    lock(true);
-    warn("");
-    try {
-      const records = next.map((item) =>
-        row.parse({
-          ...item,
-          owner_id: user?.id ?? "",
-          version: insert ? 1 : item.version + 1,
-        }),
-      );
-      const record = records[0];
-      const list = insert
-        ? [...rows, ...records]
-        : rows.map((r) => (r.id === record.id ? record : r));
-      if (user && db) {
-        const table = db.from("cat_books");
-        const query = insert
-          ? table.insert(records)
-          : table
-              .update({ data: record.data, version: record.version })
-              .eq("id", record.id)
-              .eq("version", record.version - 1)
-              .eq("owner_id", user.id);
-        const { error, data } = await query.select("id");
-        if (error || data.length !== records.length) throw Error();
-      } else {
-        if (JSON.stringify(guests()) !== JSON.stringify(rows)) throw Error();
-        localStorage.setItem(storage, JSON.stringify(list));
-      }
-      setRows((previous) =>
-        insert
-          ? [...previous, ...records]
-          : previous.map((r) => (r.id === record.id ? record : r)),
-      );
-      if (insert) {
-        choose(record.id);
-        changeTab(3);
-      }
-      return true;
-    } catch {
-      warn(
-        "Kunde inte spara. Kontrollera ledigt utrymme och anslutning. Om profilen har ändrats på en annan enhet behöver du ladda om.",
-      );
-      return false;
-    } finally {
-      writing.current = false;
-      lock(false);
-    }
-  }
   const [initial, setInitial] = useState<"login" | "signup">("signup");
   const [open, setOpen] = useState(false);
   function showAccount(mode: "login" | "signup") {
@@ -207,12 +96,7 @@ function Dashboard({
   async function migrate() {
     try {
       const list = guests().filter(
-        (r) =>
-          !rows.some((x) => x.id === r.id) &&
-          (Object.values(r.data.cat).some(Boolean) ||
-            r.data.logs.length ||
-            r.data.notes.length ||
-            r.data.words.length),
+        (r) => !rows.some((x) => x.id === r.id) && hasContent(r.data),
       );
       if (!list.length) {
         setLogin("Inga nya gästprofiler att kopiera.");
@@ -225,7 +109,7 @@ function Dashboard({
         )
       ) {
         account.current?.close();
-        await write(list, true);
+        if (await write(list, true)) changeTab(3);
       }
     } catch {
       setLogin("Kunde inte läsa gästdatan.");
@@ -348,13 +232,7 @@ function Dashboard({
             e.preventDefault();
             if (!name.trim()) return;
             const first = rows[0];
-            const reuse =
-              !user &&
-              rows.length === 1 &&
-              !Object.values(first.data.cat).some(Boolean) &&
-              !first.data.logs.length &&
-              !first.data.notes.length &&
-              !first.data.words.length;
+            const reuse = !user && rows.length === 1 && !hasContent(first.data);
             const added = fresh(name.trim());
             if (reuse) added.id = first.id;
             if (await write([added], !reuse)) {
@@ -442,18 +320,15 @@ function Dashboard({
                 <Workspace
                   key={selectedRow.id}
                   record={selectedRow}
-                  tab={
-                    tab === 0 && selectedRow.owner_id !== (user?.id ?? "")
-                      ? 2
-                      : tab
-                  }
+                  tab={tab === 0 && readOnly ? 2 : tab}
                   clearWarning={() => warn("")}
                   setTab={changeTab}
-                  readOnly={selectedRow.owner_id !== (user?.id ?? "")}
+                  readOnly={readOnly}
+                  editing={editing}
                   saving={saving}
                   onEditing={setEditing}
                   onAnalyzing={setAnalyzing}
-                  saveBook={(data: Book) => write([{ ...selectedRow, data }])}
+                  saveBook={(data) => write([{ ...selectedRow, data }])}
                 />
               ) : (
                 <article>

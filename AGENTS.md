@@ -5,3 +5,7 @@
 - Alla AI-anrop ska gå via Next.js API-rutter på servern (/api/...). Exponera aldrig API-nycklar i klientkod.
 - Komprimera alltid bilder i klienten före överföring till API:et. Använd max 1024 px på längsta sidan och JPEG-kvalitet 0.8 för att undvika tidsgränser och för stora nyttolaster på iOS och Android.
 - Använd Google Gemini (i första hand gemini-2.5-flash) för bildanalys. Läs GEMINI_API_KEY enbart på servern.
+- Håll ändringar små. Följ projektets befintliga mönster och undvik nya beroenden när befintlig kod räcker. Läs filkartan i README.md innan du flyttar logik.
+- Samla AI-inställningar i `src/config/ai.ts` och svenska modellinstruktioner i `src/app/api/prompts.ts`. Behåll kvotkontrollen före varje analys. Kontrollera även `supabase/quota.sql` vid ändrad dagsgräns.
+- Bevara äldre loggar och gästprofiler. Läsbehörighet och ägarskap ska kontrolleras av Supabase även när gränssnittet döljer en knapp.
+- Kör `npm test` och `npm run build` före PR. Kontrollera berörda flöden på mobilbredd. Använd simulerade svar och en isolerad databas i tester.

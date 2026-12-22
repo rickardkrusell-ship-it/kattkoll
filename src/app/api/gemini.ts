@@ -1,4 +1,6 @@
-function fail(error: string, status: number) {
+import { primaryModel, fallbackModels } from "../../config/ai";
+
+export function fail(error: string, status = 502) {
   return Response.json({ error }, { status });
 }
 export async function generateContent(
@@ -12,6 +14,7 @@ export async function generateContent(
   const endpoint = "https://generativelanguage.googleapis.com/v1beta";
   const options = {
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(45000),
   } satisfies RequestInit;
@@ -38,7 +41,7 @@ export async function generateContent(
         },
       }),
     });
-  let response = await generate("gemini-2.5-flash");
+  let response = await generate(primaryModel);
   if (response.status === 404) {
     // Only retry a missing model, never a quota or authorization failure.
     const listing = await fetch(`${endpoint}/models?pageSize=1000`, options);
@@ -48,10 +51,7 @@ export async function generateContent(
       }: {
         models?: { name: string; supportedGenerationMethods?: string[] }[];
       } = await listing.json();
-      const replacement = [
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-      ].find((id) =>
+      const replacement = fallbackModels.find((id) =>
         models.some(
           (model) =>
             model.name === "models/" + id &&

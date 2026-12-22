@@ -1,3 +1,4 @@
+import { dailyLimit } from "../../config/ai";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
@@ -150,10 +151,11 @@ function Information({ slug }: { slug: string }) {
           </p>
           <h2>Tillgång</h2>
           <p>
-            Tre kostnadsfria AI-försök per dag delas mellan funktionerna. Även
-            ett misslyckat försök hos AI-leverantören kan räknas. Försök inte
-            kringgå gränserna. Spara en egen kopia av viktig information
-            eftersom åtkomst och lagring kan påverkas av driftavbrott.
+            {dailyLimit} kostnadsfria AI-försök per dag delas mellan
+            funktionerna. Även ett misslyckat försök hos AI-leverantören kan
+            räknas. Försök inte kringgå gränserna. Spara en egen kopia av viktig
+            information eftersom åtkomst och lagring kan påverkas av
+            driftavbrott.
           </p>
         </>
       )}
